@@ -1,0 +1,3560 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Lumina: Penjaga Kristal</title>
+<style>
+  :root{
+    --ink:#eef6ff; --muted:#b9cbe8; --accent:#7ef0c8; --accent2:#ffd97a;
+    --panel:rgba(16,24,52,.72); --line:rgba(160,200,255,.28);
+    --btn:#2b4a8f; --btn2:#3d63b8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    color:var(--ink);
+    background:radial-gradient(120% 90% at 50% 0%,#1d2c5e 0%,#101a3d 55%,#0a1128 100%);
+    -webkit-tap-highlight-color:transparent;
+    overscroll-behavior:none;
+  }
+  .wrap{max-width:1020px;margin:0 auto;padding:16px 14px 30px}
+  .intro{text-align:center;margin:2px auto 12px;max-width:720px}
+  .intro h1{margin:0 0 4px;font-size:clamp(28px,5vw,42px);letter-spacing:.3px}
+  .intro h1 .glow{color:var(--accent)}
+  .intro p{margin:0;color:var(--muted);font-weight:600;font-size:clamp(13.5px,2.4vw,16px)}
+  .guide{max-width:760px;margin:14px auto 0;color:var(--muted);font-size:14.5px;line-height:1.55}
+  .guide b{color:var(--ink)}
+
+  /* ---------- Panggung game: selalu pas satu layar ---------- */
+  body{--stage-ratio:1.7778}
+  body.screen-portrait{--stage-ratio:.5625}
+  body.screen-landscape{--stage-ratio:1.7778}
+  .stage{
+    position:relative;margin:0 auto;width:100%;
+    /* lebar mengikuti kolom, tinggi tidak pernah melebihi layar */
+    aspect-ratio:var(--stage-ratio);
+    max-height:calc(100dvh - 150px);
+    max-width:calc((100dvh - 150px) * var(--stage-ratio));
+    border-radius:18px;overflow:hidden;
+    border:1px solid var(--line);
+    box-shadow:0 22px 54px rgba(2,6,24,.55);
+    background:#16224d;
+    touch-action:none;user-select:none;-webkit-user-select:none;
+  }
+  /* Saat bermain (atau mode embed): game memenuhi satu layar penuh, tanpa gulir */
+  body.playing .intro,body.playing .guide{display:none}
+  body.playing .wrap,body.embed .wrap{
+    padding:0;max-width:none;width:100vw;height:100dvh;
+    display:flex;align-items:center;justify-content:center;
+  }
+  body.playing .stage,body.embed .stage{
+    width:min(100vw,calc(100dvh * var(--stage-ratio)));
+    height:min(100dvh,calc(100vw / var(--stage-ratio)));
+    max-width:none;max-height:none;aspect-ratio:auto;flex:0 0 auto;
+    border-radius:0;border:0;box-shadow:none;
+  }
+  body.embed .intro,body.embed .guide{display:none}
+  /* Portrait: panggung memenuhi satu layar penuh (bukan kotak 9:16 di
+     tengah dengan sisa navy). Scene gameplay tetap ukuran semula di
+     tengah-bawah; ruang atas/bawah diisi pemandangan hidup di canvas,
+     HUD dan tombol melayang sebagai overlay di atasnya. */
+  body.screen-portrait.playing .stage,body.screen-portrait.embed .stage{
+    width:min(100vw,calc(100dvh * .72));height:100dvh;
+  }
+  body.screen-portrait .hud{gap:5px;padding:8px}
+  body.screen-portrait .chip{padding:4px 8px}
+  body.screen-portrait .chip.who{max-width:34vw}
+  body.screen-portrait .card{padding:14px 14px 12px;width:min(430px,96%)}
+  body.screen-portrait .card h2{font-size:22px;margin-bottom:3px}
+  body.screen-portrait .card p{font-size:13px;line-height:1.42;margin-bottom:9px}
+  body.screen-portrait .controlBox{margin-top:9px}
+  body.screen-portrait .segmented button{min-height:40px;padding:8px 4px}
+  body.screen-portrait .card input{padding:10px 12px}
+  body.screen-portrait .row{margin-top:11px}
+  /* Ikon kristal/bintang HUD: kuning keemasan bercahaya, bukan hijau. */
+  .goldIcon{color:#ffd24d;text-shadow:0 0 9px rgba(255,190,60,.95),0 0 2px #fff3b0}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  /* ---------- HUD ---------- */
+  .hud{
+    position:absolute;top:0;left:0;right:0;z-index:5;
+    display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+    padding:8px 10px;pointer-events:none;
+    font-weight:800;font-size:clamp(12px,2.6vw,15px);
+  }
+  .chip{
+    display:inline-flex;align-items:center;gap:5px;
+    background:var(--panel);border:1px solid var(--line);border-radius:999px;
+    padding:4px 11px;backdrop-filter:blur(6px);white-space:nowrap;
+  }
+  .chip.who{margin-right:auto;max-width:42vw;overflow:hidden;text-overflow:ellipsis}
+  .chip .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);flex:0 0 auto}
+  .hud button{
+    pointer-events:auto;cursor:pointer;color:var(--ink);
+    background:var(--panel);border:1px solid var(--line);border-radius:999px;
+    padding:4px 12px;font:inherit;font-weight:800;min-height:32px;
+  }
+  .hud button:active{transform:scale(.96)}
+
+  /* ---------- Overlay (nama / jeda / akhir) ---------- */
+  .overlay{
+    position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;
+    padding:14px;background:rgba(8,12,34,.42);backdrop-filter:blur(3px);
+  }
+  .overlay[hidden]{display:none}
+  .card{
+    width:min(460px,94%);max-height:96dvh;overflow:auto;text-align:center;padding:16px 18px 14px;
+    background:var(--panel);border:1px solid var(--line);border-radius:20px;
+    box-shadow:0 18px 44px rgba(2,6,24,.5);backdrop-filter:blur(10px);
+  }
+  .card h2{margin:0 0 6px;font-size:clamp(21px,4.6vw,27px)}
+  .card p{margin:0 0 10px;color:var(--muted);font-weight:600;font-size:14.5px;line-height:1.5}
+  .card label{display:block;text-align:left;font-weight:800;font-size:13px;margin:0 0 6px;color:var(--muted)}
+  .card input{
+    width:100%;padding:12px 14px;border-radius:12px;font:inherit;font-weight:700;font-size:16px;
+    color:var(--ink);background:rgba(10,16,40,.75);border:1.5px solid var(--line);outline:none;
+  }
+  .card input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(126,240,200,.25)}
+  .row{display:flex;gap:8px;margin-top:14px;justify-content:center;flex-wrap:wrap}
+  .btn{
+    cursor:pointer;border:0;border-radius:999px;padding:12px 22px;font:inherit;font-weight:900;font-size:15.5px;
+    color:#0a1a2e;background:linear-gradient(180deg,#a5f5d6,var(--accent));
+    box-shadow:0 8px 20px rgba(126,240,200,.35);min-height:46px;
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.ghost{background:rgba(20,32,68,.8);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+  .controlBox{margin-top:14px;text-align:left}
+  .controlBox label{display:block;font-weight:800;font-size:13px;margin:0 0 6px;color:var(--muted)}
+  .segmented{display:grid;grid-template-columns:1fr 1.25fr 1.25fr;gap:6px}
+  .segmented button{
+    cursor:pointer;border:1px solid var(--line);border-radius:12px;padding:10px 6px;
+    background:rgba(10,16,40,.62);color:var(--muted);font:inherit;font-weight:850;font-size:13px;min-height:44px;
+  }
+  .segmented button[aria-pressed="true"]{
+    background:linear-gradient(180deg,rgba(126,240,200,.92),rgba(76,201,164,.92));
+    color:#06231a;border-color:rgba(190,255,229,.9);
+  }
+  .controlHint{margin:7px 2px 0;color:var(--muted);font-size:12.5px;line-height:1.4;font-weight:650}
+  /* ---------- Pilihan karakter (pratinjau SVG hidup) ---------- */
+  .charBox{margin-top:2px;text-align:left}
+  .charBox>label{display:block;font-weight:800;font-size:13px;margin:0 0 6px;color:var(--muted)}
+  .charGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  .charBtn{
+    cursor:pointer;border:1.5px solid var(--line);border-radius:14px;padding:6px 2px 7px;
+    background:rgba(10,16,40,.55);color:var(--muted);font:inherit;font-weight:800;
+    font-size:11px;line-height:1.18;display:flex;flex-direction:column;align-items:center;gap:3px;
+    min-height:92px;
+  }
+  .charBtn svg{width:44px;height:56px;overflow:visible;flex:0 0 auto}
+  .charBtn[aria-pressed="true"]{
+    border-color:#ffd97a;color:var(--ink);
+    background:linear-gradient(180deg,rgba(255,217,122,.30),rgba(126,240,200,.16));
+    box-shadow:0 0 0 2px rgba(255,217,122,.35),0 6px 16px rgba(0,0,0,.25);
+  }
+  .charBtn:active{transform:scale(.97)}
+  .charHint{margin:7px 2px 0;color:var(--muted);font-size:12.5px;line-height:1.4;font-weight:650}
+  .charBtn svg .bob,.charBtn svg .wing,.charBtn svg .sway{transform-box:fill-box}
+  .charBtn svg .bob{transform-origin:50% 92%;animation:charBob 2.7s ease-in-out infinite}
+  .charBtn:nth-child(2) svg .bob{animation-delay:.45s}
+  .charBtn:nth-child(3) svg .bob{animation-delay:.9s}
+  .charBtn:nth-child(4) svg .bob{animation-delay:1.35s}
+  .charBtn svg .wing{transform-origin:88% 50%;animation:wingFlutter .55s ease-in-out infinite alternate}
+  .charBtn svg .wing.r{transform-origin:12% 50%}
+  .charBtn svg .sway{transform-origin:12% 8%;animation:scarfSway 2.2s ease-in-out infinite alternate}
+  @keyframes charBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+  @keyframes wingFlutter{from{transform:scaleX(.72) rotate(-5deg)}to{transform:scaleX(1.05) rotate(6deg)}}
+  @keyframes scarfSway{from{transform:rotate(-4deg)}to{transform:rotate(6deg)}}
+  /* Layar pendek: petunjuk kecil disembunyikan agar tombol Mulai tidak terpotong. */
+  @media (max-height:720px){ .controlHint,.charHint{display:none} }
+  @media (max-height:600px){
+    .charBtn{min-height:80px}.charBtn svg{width:38px;height:46px}
+    .card h2{font-size:20px}.card p{font-size:12.5px}
+  }
+  @media (max-width:430px){ .segmented{grid-template-columns:1fr 1fr 1fr} .segmented button{font-size:12px} }
+
+  /* ---------- Tombol sentuh ---------- */
+  .touch{position:absolute;inset:auto 0 0 0;z-index:6;display:none;justify-content:space-between;
+    padding:0 12px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));pointer-events:none}
+  body.playing .touch{display:flex}
+  @media (hover:hover) and (pointer:fine){ .touch{display:none !important} }
+  .touch .side{display:flex;gap:10px}
+  .tbtn{
+    pointer-events:auto;cursor:pointer;border:1px solid var(--line);color:var(--ink);
+    width:62px;height:62px;border-radius:50%;font-size:24px;font-weight:900;
+    background:rgba(16,24,52,.55);backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:center;touch-action:none;
+  }
+  .tbtn.jump{width:auto;padding:0 22px;border-radius:999px;font-size:16px;
+    background:rgba(46,110,90,.6)}
+  .tbtn.on{background:rgba(126,240,200,.45);color:#06231a}
+  /* Satu tangan: semua tombol berkumpul di satu sisi, besar untuk jempol. */
+  body.one-hand .touch{gap:10px}
+  body.one-hand-right .touch{justify-content:flex-end}
+  body.one-hand-left .touch{justify-content:flex-start;flex-direction:row-reverse}
+  body.one-hand .touch .side{gap:8px;align-items:flex-end}
+  body.one-hand .tbtn{width:68px;height:68px;font-size:26px;background:rgba(16,24,52,.62)}
+  body.one-hand .tbtn.jump{width:96px;height:68px;padding:0 12px;font-size:16px}
+  .touchHint{
+    position:absolute;left:50%;bottom:calc(92px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:6;
+    transform:translateX(-50%);display:none;pointer-events:none;white-space:nowrap;
+    background:rgba(10,16,40,.58);border:1px solid var(--line);border-radius:999px;
+    padding:5px 12px;color:var(--ink);font-size:12.5px;font-weight:750;backdrop-filter:blur(6px);
+  }
+  body.playing.one-hand .touchHint{display:block}
+  @media (hover:hover) and (pointer:fine){ .touchHint{display:none !important} #btnControl{display:none} }
+  @media (max-width:430px){
+    body.one-hand .tbtn{width:64px;height:64px}
+    body.one-hand .tbtn.jump{width:88px;height:64px}
+    .touchHint{font-size:11.5px;bottom:calc(86px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  }
+  /* Portrait penuh satu layar sejak layar awal (bukan hanya saat main):
+     pengantar/petunjuk disembunyikan, panggung memenuhi layar dan
+     suasana hidup di canvas terlihat mengelilingi kartu pilihan. */
+  body.screen-portrait .intro,body.screen-portrait .guide{display:none}
+  body.screen-portrait .wrap{
+    padding:0;max-width:none;width:100vw;height:100dvh;
+    display:flex;align-items:center;justify-content:center;
+  }
+  body.screen-portrait .stage{
+    width:min(100vw,calc(100dvh * .72));height:100dvh;
+    max-width:none;max-height:none;aspect-ratio:auto;flex:0 0 auto;
+    border-radius:0;border:0;box-shadow:none;
+  }
+  body.screen-portrait .overlay{
+    padding-bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  body.screen-portrait .card{
+    max-height:calc(100dvh - 28px - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  /* Landscape PC: kartu dua kolom agar judul, karakter, nama, kontrol,
+     ukuran layar, dan Mulai Main muat di panggung 16:9 tanpa terpotong. */
+  @media (min-width:700px){
+    body.screen-landscape .card{
+      display:grid;grid-template-columns:1.12fr .88fr;column-gap:20px;
+      width:min(800px,96%);padding:14px 20px 12px;text-align:left;
+    }
+    body.screen-landscape .card h2,
+    body.screen-landscape .card>p,
+    body.screen-landscape .card .row{grid-column:1/-1;text-align:center}
+    body.screen-landscape .card h2{font-size:24px;margin-bottom:2px}
+    body.screen-landscape .card p{font-size:13.5px;line-height:1.42;margin-bottom:8px}
+    body.screen-landscape .charBtn{min-height:84px}
+    body.screen-landscape .charBtn svg{width:40px;height:50px}
+    body.screen-landscape #nameBox{margin-top:2px}
+    body.screen-landscape .controlBox{margin-top:10px}
+    body.screen-landscape .segmented button{min-height:40px;padding:7px 4px}
+    body.screen-landscape .card input{padding:10px 12px}
+    body.screen-landscape .row{margin-top:10px}
+  }
+  /* ---------- Peta level, mana, toast, tombol sihir ---------- */
+  .levelBox{margin-top:12px;text-align:left}
+  .levelBox>label{display:block;font-weight:800;font-size:13px;margin:0 0 6px;color:var(--muted)}
+  .levelMap{display:flex;align-items:center;gap:0}
+  .levelNode{
+    cursor:pointer;flex:0 0 auto;width:46px;height:46px;border-radius:50%;
+    border:2px solid var(--line);background:rgba(10,16,40,.66);color:var(--ink);
+    font:inherit;font-weight:900;font-size:16px;position:relative;padding:0;
+  }
+  .levelNode small{display:block;font-size:8.5px;font-weight:800;color:var(--muted);line-height:1}
+  .levelNode[aria-pressed="true"]{
+    background:linear-gradient(180deg,#ffe9a8,#ffd24d);color:#4a3200;border-color:#fff3b0;
+    box-shadow:0 0 0 3px rgba(255,210,77,.35),0 0 18px rgba(255,190,60,.55);
+  }
+  .levelNode.done{border-color:#7ef0c8;color:#a5f5d6}
+  .levelNode.done[aria-pressed="true"]{color:#4a3200}
+  .levelNode.locked{opacity:.42;cursor:not-allowed}
+  .levelPath{flex:1 1 auto;height:3px;border-radius:2px;background:repeating-linear-gradient(90deg,rgba(160,200,255,.55) 0 6px,transparent 6px 11px)}
+  .levelStory{margin:8px 2px 0;color:var(--muted);font-size:12.5px;line-height:1.45;font-weight:650}
+  .levelStory b{color:#ffd97a}
+  .chip.mana{gap:7px}
+  .manaBar{width:52px;height:9px;border-radius:99px;background:rgba(10,16,40,.8);border:1px solid var(--line);overflow:hidden}
+  .manaFill{height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#5cc8ff,#a8ecd8);transition:width .12s linear}
+  .manaFill.low{background:linear-gradient(90deg,#ff9db0,#ffd97a)}
+  .toast{
+    position:absolute;left:50%;top:52px;z-index:7;transform:translateX(-50%);
+    max-width:min(92%,560px);text-align:center;pointer-events:none;
+    background:rgba(10,16,40,.72);border:1px solid rgba(255,217,122,.45);border-radius:16px;
+    padding:9px 16px;color:var(--ink);font-weight:800;font-size:clamp(12.5px,2.6vw,15px);
+    line-height:1.4;backdrop-filter:blur(6px);opacity:0;transition:opacity .35s;
+  }
+  .toast.show{opacity:1}
+  .toast b{color:#ffd97a}
+  /* Tombol sihir hanya tampil di levelnya (Sihir L2+, Ledakan L5):
+     display:flex pada .tbtn mengalahkan [hidden] bawaan browser. */
+  .tbtn[hidden]{display:none !important}
+  body.screen-portrait .hud{font-size:11.5px}
+  body.screen-portrait .chip{padding:3px 7px}
+  body.screen-portrait .chip.who{max-width:24vw}
+  body.screen-portrait .manaBar{width:34px}
+  body.screen-portrait .toast{top:118px}
+  .tbtn.magic{width:auto;padding:0 18px;border-radius:999px;font-size:15px;
+    background:rgba(92,60,160,.62);border-color:rgba(201,167,255,.6)}
+  .tbtn.magic.ready{box-shadow:0 0 16px rgba(168,140,255,.65)}
+  .tbtn.magic.cooling{opacity:.55}
+  .tbtn.burst{width:58px;background:rgba(160,92,20,.62);border-color:rgba(255,217,122,.65);font-size:22px}
+  body.one-hand .tbtn.magic{width:82px;height:68px;padding:0 6px;font-size:14px}
+  body.one-hand .tbtn.burst{width:58px;height:68px}
+  body.screen-portrait .charBtn{min-height:76px}
+  body.screen-portrait .charBtn svg{width:36px;height:44px}
+  body.screen-portrait .levelBox{margin-top:9px}
+  body.screen-portrait .levelNode{width:40px;height:40px;font-size:14px}
+  @media (max-width:430px){
+    body.one-hand .tbtn{width:58px;height:60px}
+    body.one-hand .tbtn.jump{width:80px;height:60px}
+    body.one-hand .tbtn.magic{width:74px;height:60px}
+    body.one-hand .tbtn.burst{width:52px;height:60px}
+    .levelNode{width:42px;height:42px}
+    .manaBar{width:38px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .btn:active,.hud button:active,.charBtn:active{transform:none}
+    .charBtn svg .bob,.charBtn svg .wing,.charBtn svg .sway{animation:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="intro">
+    <h1>Lumina: <span class="glow">Penjaga Kristal</span></h1>
+    <p>Lima level berurutan mengembalikan cahaya hutan: Padang Senja, Hutan Kunang-Kunang, Lembah Bayangan, Puncak Angin, dan Kastel Kristal. Tiap level memberi sihir baru — perisai cahaya, tembakan tongkat, sayap angin, sampai ledakan bintang.</p>
+  </header>
+
+  <main class="stage" id="stage" aria-label="Game platformer Lumina: Penjaga Kristal">
+    <canvas id="game"></canvas>
+
+    <div class="hud" id="hud" hidden>
+      <span class="chip who"><span class="dot"></span><span id="hudName">Lumi</span></span>
+      <span class="chip" id="hudLevel" title="Level">Level 1/5</span>
+      <span class="chip mana" title="Mana sihir"><span style="color:#a8ecd8">✦</span><span class="manaBar"><span class="manaFill" id="manaFill" style="display:block"></span></span><span id="hudMana">100</span></span>
+      <span class="chip" title="Kristal emas"><span class="goldIcon">◆</span> <span id="hudCoins">0/0</span></span>
+      <span class="chip" title="Skor"><span class="goldIcon">★</span> <span id="hudScore">0</span></span>
+      <span class="chip" title="Nyawa" id="hudLives">♥♥♥</span>
+      <span class="chip" title="Waktu">⏱ <span id="hudTime">90</span></span>
+      <button type="button" id="btnMusic" aria-label="Matikan musik latar" title="Musik latar: menyala">♪</button>
+      <button type="button" id="btnControl" aria-label="Ganti pilihan kontrol sentuh" title="Kontrol: Biasa">✋</button>
+      <button type="button" id="btnScreen" aria-label="Ganti ukuran layar" title="Layar: Otomatis">⛶</button>
+      <button type="button" id="btnPause" aria-label="Jeda">❚❚</button>
+      <button type="button" id="btnRestart" aria-label="Ulangi">↻</button>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="touchHint" id="touchHint">Tahan arah, geser jempol ke atas untuk lompat</div>
+    <div class="touch" id="touch" aria-label="Kontrol sentuh">
+      <div class="side">
+        <button type="button" class="tbtn" id="tLeft" data-action="left" aria-label="Lari ke kiri">◀</button>
+        <button type="button" class="tbtn" id="tRight" data-action="right" aria-label="Lari ke kanan">▶</button>
+      </div>
+      <div class="side">
+        <button type="button" class="tbtn burst" id="tBurst" data-action="burst" aria-label="Ledakan Bintang" hidden>★</button>
+        <button type="button" class="tbtn magic" id="tMagic" data-action="magic" aria-label="Sihir">✦ Sihir</button>
+        <button type="button" class="tbtn jump" id="tJump" data-action="jump" aria-label="Lompat">Lompat</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <div class="card">
+        <h2 id="ovTitle">Lumina: Penjaga Kristal</h2>
+        <p id="ovText">Cahaya hutan mulai padam. Seorang penjaga kristal berjalan jauh melewati padang bunga dan reruntuhan tua untuk mengembalikannya. Pilih karakter dan tulis namanya, lalu temani perjalanannya.</p>
+        <div class="charBox" id="charBox">
+          <label>Pilih karakter</label>
+          <div class="charGrid" role="group" aria-label="Pilihan karakter">
+            <button type="button" class="charBtn" data-character="mage" aria-pressed="true" aria-label="Penyihir Muda berjubah">
+              <svg viewBox="0 0 48 64" aria-hidden="true"><ellipse cx="24" cy="60" rx="14" ry="3" fill="rgba(0,0,0,.30)"/><g class="bob">
+                <path d="M17 14 Q10 30 13 46 L20 46 Q16 30 20 16Z" fill="#7a4b32"/>
+                <path d="M15 58 L18 34 Q24 29 30 34 L34 58 Q24 62 15 58Z" fill="#5f9b84"/>
+                <path d="M18 36 Q24 31 30 36 L32 48 Q24 51 16 48Z" fill="#f3ead8"/>
+                <rect x="17" y="44" width="15" height="4" rx="2" fill="#7a4a26"/>
+                <path d="M24 36 L28 41 L24 46 L20 41Z" fill="#8ff5ff"/>
+                <g class="sway"><path d="M20 29 Q8 27 5 33 Q13 36 20 34Z" fill="#ffcf5c"/></g>
+                <circle cx="24" cy="21" r="10" fill="#f6cda6"/>
+                <path d="M14 20 Q15 9 25 9 Q35 10 34 21 Q29 14 22 15 Q16 16 14 20Z" fill="#7a4b32"/>
+                <path d="M27 10 Q33 4 37 8 Q32 11 29 13Z" fill="#7a4b32"/>
+                <circle cx="21" cy="22" r="1.6" fill="#2b2118"/><circle cx="28" cy="22" r="1.6" fill="#2b2118"/>
+                <path d="M21 27 Q24 29 28 27" stroke="#8a5638" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+                <line x1="38" y1="56" x2="41" y2="16" stroke="#7a5636" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="41" cy="13" r="7" fill="rgba(160,245,255,.35)"/>
+                <path d="M41 5 L46 13 L41 21 L36 13Z" fill="#9cecff"/>
+              </g></svg>
+              <span>Penyihir<br>Muda</span>
+            </button>
+            <button type="button" class="charBtn" data-character="ranger" aria-pressed="false" aria-label="Penjaga Hutan bertopi">
+              <svg viewBox="0 0 48 64" aria-hidden="true"><ellipse cx="24" cy="60" rx="14" ry="3" fill="rgba(0,0,0,.30)"/><g class="bob">
+                <path d="M12 30 L8 46 L14 48 L17 34Z" fill="#6b4a2f"/>
+                <line x1="11" y1="24" x2="13" y2="34" stroke="#c9a876" stroke-width="2"/><line x1="15" y1="23" x2="16" y2="33" stroke="#c9a876" stroke-width="2"/>
+                <path d="M16 58 L18 35 Q24 30 30 35 L33 58 L27 58 L24 47 L21 58Z" fill="#24543f"/>
+                <path d="M18 36 Q24 31 30 36 L31 47 Q24 50 17 47Z" fill="#3f7d52"/>
+                <rect x="17" y="44" width="15" height="4" rx="2" fill="#4a3220"/>
+                <path d="M20 31 L28 31 L24 38Z" fill="#c96f4a"/>
+                <circle cx="24" cy="22" r="9.5" fill="#eebd93"/>
+                <path d="M15 20 Q16 12 24 12 Q32 12 33 20 L30 16 Q24 14 18 16Z" fill="#2f2a26"/>
+                <ellipse cx="24" cy="15" rx="17" ry="4.5" fill="#2c5c40"/>
+                <path d="M16 15 Q18 4 27 3 Q31 8 32 15Z" fill="#3f7d52"/>
+                <g class="sway"><path d="M30 6 Q38 0 41 3 Q36 8 31 9Z" fill="#e8a13c"/></g>
+                <circle cx="21" cy="23" r="1.6" fill="#2b2118"/><circle cx="28" cy="23" r="1.6" fill="#2b2118"/>
+                <path d="M21 28 Q24 30 28 28" stroke="#8a5638" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+                <path d="M40 18 Q47 33 40 50" stroke="#7a5636" stroke-width="3" fill="none" stroke-linecap="round"/>
+                <line x1="40" y1="18" x2="40" y2="50" stroke="#e8e2d0" stroke-width="1.2"/>
+                <line x1="31" y1="34" x2="43" y2="34" stroke="#c9a876" stroke-width="2"/>
+                <path d="M43 34 L38 31 L39 34 L38 37Z" fill="#d8dee8"/>
+              </g></svg>
+              <span>Penjaga<br>Hutan</span>
+            </button>
+            <button type="button" class="charBtn" data-character="wanderer" aria-pressed="false" aria-label="Pengembara bersyal">
+              <svg viewBox="0 0 48 64" aria-hidden="true"><ellipse cx="24" cy="60" rx="14" ry="3" fill="rgba(0,0,0,.30)"/><g class="bob">
+                <rect x="7" y="30" width="13" height="22" rx="5" fill="#8a5a3a"/>
+                <rect x="6" y="25" width="15" height="8" rx="4" fill="#c96f4a"/>
+                <path d="M16 58 L18 36 Q24 31 30 36 L33 58 Q24 61 16 58Z" fill="#38306b"/>
+                <path d="M18 37 Q24 32 30 37 L31 48 Q24 51 17 48Z" fill="#5b4f96"/>
+                <rect x="17" y="45" width="15" height="4" rx="2" fill="#2e2438"/>
+                <circle cx="24" cy="41" r="3.4" fill="#ffd97a"/>
+                <g class="sway"><path d="M19 30 Q6 28 3 36 Q11 40 19 36Z" fill="#e86a4e"/><path d="M19 35 Q9 36 6 42 Q13 43 19 40Z" fill="#c74e35"/></g>
+                <circle cx="24" cy="20" r="9.5" fill="#d99e73"/>
+                <path d="M15 19 Q16 9 25 9 Q34 10 33 20 Q28 13 21 14 Q16 15 15 19Z" fill="#241f2e"/>
+                <circle cx="15" cy="12" r="4.5" fill="#241f2e"/>
+                <rect x="15" y="14" width="18" height="3.4" rx="1.7" fill="#e86a4e"/>
+                <ellipse cx="24" cy="29" rx="9" ry="4.6" fill="#e86a4e"/>
+                <ellipse cx="24" cy="32" rx="8" ry="3.6" fill="#c74e35"/>
+                <circle cx="21" cy="21" r="1.6" fill="#2b2118"/><circle cx="28" cy="21" r="1.6" fill="#2b2118"/>
+                <path d="M21 26 Q24 28 28 26" stroke="#7a4630" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+                <line x1="37" y1="57" x2="40" y2="20" stroke="#5a4632" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="40" cy="27" r="9" fill="rgba(255,190,90,.35)"/>
+                <rect x="35.5" y="21" width="9" height="12" rx="3" fill="#3a2c1c"/>
+                <rect x="37.5" y="23.5" width="5" height="7" rx="2" fill="#ffd97a"/>
+              </g></svg>
+              <span>Pengem-<br>bara</span>
+            </button>
+            <button type="button" class="charBtn" data-character="fairy" aria-pressed="false" aria-label="Peri Kristal kecil">
+              <svg viewBox="0 0 48 64" aria-hidden="true"><ellipse cx="24" cy="60" rx="11" ry="2.6" fill="rgba(0,0,0,.26)"/><g class="bob">
+                <g class="wing"><ellipse cx="11" cy="30" rx="11" ry="6" fill="rgba(255,183,226,.65)" transform="rotate(-24 11 30)"/><ellipse cx="13" cy="40" rx="8" ry="4.6" fill="rgba(183,226,255,.55)" transform="rotate(20 13 40)"/></g>
+                <g class="wing r"><ellipse cx="37" cy="30" rx="11" ry="6" fill="rgba(255,183,226,.65)" transform="rotate(24 37 30)"/><ellipse cx="35" cy="40" rx="8" ry="4.6" fill="rgba(183,226,255,.55)" transform="rotate(-20 35 40)"/></g>
+                <line x1="21" y1="48" x2="19" y2="56" stroke="#a87fd0" stroke-width="3.4" stroke-linecap="round"/>
+                <line x1="27" y1="48" x2="29" y2="55" stroke="#a87fd0" stroke-width="3.4" stroke-linecap="round"/>
+                <path d="M24 31 Q31 34 34 50 Q29 46 24 50 Q19 46 14 50 Q17 34 24 31Z" fill="#8a5fc0"/>
+                <path d="M19 34 Q24 31 29 34 L30 43 Q24 46 18 43Z" fill="#ffd6ec"/>
+                <path d="M24 35 L26.5 39 L24 43 L21.5 39Z" fill="#ffd24d"/>
+                <circle cx="24" cy="21" r="9" fill="#ffd9c2"/>
+                <path d="M15 20 Q16 10 24 10 Q33 10 33 21 Q28 14 21 15 Q16 16 15 20Z" fill="#8a5fc0"/>
+                <circle cx="24" cy="9" r="4.6" fill="#8a5fc0"/>
+                <path d="M24 3 L26 7 L24 11 L22 7Z" fill="#ffd24d"/>
+                <circle cx="21" cy="22" r="1.7" fill="#2b2118"/><circle cx="27.5" cy="22" r="1.7" fill="#2b2118"/>
+                <ellipse cx="18.5" cy="26" rx="2.6" ry="1.7" fill="rgba(255,140,180,.65)"/>
+                <ellipse cx="30" cy="26" rx="2.6" ry="1.7" fill="rgba(255,140,180,.65)"/>
+                <path d="M21.5 27 Q24 29 27 27" stroke="#a85a78" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+                <line x1="34" y1="42" x2="41" y2="26" stroke="#8a5fc0" stroke-width="2.6" stroke-linecap="round"/>
+                <circle cx="42" cy="23" r="8" fill="rgba(255,210,77,.35)"/>
+                <path d="M42 16 L44 21 L49 23 L44 25 L42 30 L40 25 L35 23 L40 21Z" fill="#ffd24d"/>
+                <circle cx="10" cy="18" r="1.6" fill="#ffe9a8"/><circle cx="38" cy="48" r="1.4" fill="#ffe9a8"/><circle cx="8" cy="46" r="1.3" fill="#ffd6ec"/>
+              </g></svg>
+              <span>Peri<br>Kristal</span>
+            </button>
+          </div>
+          <p class="charHint" id="charHint">Penyihir Muda berjubah dengan tongkat kristal. Kemampuan semua karakter sama.</p>
+        </div>
+        <div class="levelBox" id="levelBox">
+          <label>Peta level — progres tersimpan di perangkat</label>
+          <div class="levelMap" id="levelMap" role="group" aria-label="Pilih level"></div>
+          <p class="levelStory" id="levelStory"></p>
+        </div>
+        <div id="nameBox">
+          <label for="nameInput">Nama karakter</label>
+          <input id="nameInput" type="text" maxlength="16" autocomplete="off"
+                 placeholder="Kosongkan untuk nama bawaan “Lumi”">
+        </div>
+        <div class="controlBox" id="controlBox">
+          <label>Kontrol tombol sentuh</label>
+          <div class="segmented" role="group" aria-label="Pilihan kontrol tombol sentuh">
+            <button type="button" data-control="normal" aria-pressed="true">Biasa</button>
+            <button type="button" data-control="one-right" aria-pressed="false">Satu tangan kanan</button>
+            <button type="button" data-control="one-left" aria-pressed="false">Satu tangan kiri</button>
+          </div>
+          <p class="controlHint" id="controlHint">Biasa: arah di kiri, Lompat di kanan.</p>
+        </div>
+        <div class="controlBox" id="screenBox">
+          <label>Ukuran layar</label>
+          <div class="segmented" role="group" aria-label="Pilihan ukuran layar">
+            <button type="button" data-screen="auto" aria-pressed="true">Otomatis</button>
+            <button type="button" data-screen="portrait" aria-pressed="false">Portrait</button>
+            <button type="button" data-screen="landscape" aria-pressed="false">Landscape</button>
+          </div>
+          <p class="controlHint" id="screenHint">Otomatis mengikuti orientasi perangkat.</p>
+        </div>
+        <div class="row">
+          <button type="button" class="btn" id="btnMain">Mulai Main</button>
+          <button type="button" class="btn ghost" id="btnAlt" hidden>Ganti Nama</button>
+          <button type="button" class="btn ghost" id="btnThird" hidden>Peta Level</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <section class="guide">
+    <p><b>Cara main:</b> lima level berurutan — <b>1 Padang Senja</b> (lompat &amp; kristal emas),
+    <b>2 Hutan Kunang-Kunang</b> (Perisai Cahaya), <b>3 Lembah Bayangan</b> (tongkat menembakkan sihir ke monster yang menyerang),
+    <b>4 Puncak Angin</b> (Sayap Angin: lompat ganda), dan <b>5 Kastel Kristal</b> (Ledakan Bintang melawan Bos Penjaga).
+    Selesai satu level membuka level berikutnya di peta dan progres tersimpan; skor, nyawa, dan total kristal berlanjut antarlevel.
+    Di PC: panah/A-D lari, Spasi/W/↑ lompat, <b>J/X Sihir</b>, <b>K Ledakan Bintang</b> (Level 5), P jeda.
+    Di ponsel ada tombol <b>✦ Sihir</b> (dan ★ di Level 5) termasuk mode satu tangan kanan/kiri; mana dan jeda sihir terlihat di HUD dan tombolnya.
+    Pilih satu dari empat karakter — <b>Penyihir Muda</b>, <b>Penjaga Hutan</b>, <b>Pengembara</b>, atau <b>Peri Kristal</b> — kemampuannya sama, hanya tampilannya berbeda.
+    Ukuran layar <b>Otomatis</b>, <b>Portrait</b> satu layar penuh yang hidup, atau <b>Landscape</b> 16:9.</p>
+  </section>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Lumina: Penjaga Kristal — platformer fantasy orisinal, satu file.
+   Logika inti (createGame/stepGame) murni tanpa DOM supaya bisa
+   diuji headless dengan Node. Lapisan browser menggambar canvas.
+   ============================================================ */
+var VIEW_W = 960, VIEW_H = 540;
+var WORLD_W = 3800;
+var GRAVITY = 1850, MOVE_SPEED = 315, JUMP_VEL = 790;
+var DEFAULT_NAME = "Lumi";
+/* Empat karakter orisinal: hanya tampilan/animasi yang berbeda.
+   Kemampuan, kecepatan, lompatan, dan hitbox (34x52) semuanya sama. */
+var CHARACTERS = [
+  {id:"mage",     label:"Penyihir Muda",  desc:"Penyihir Muda berjubah dengan tongkat kristal."},
+  {id:"ranger",   label:"Penjaga Hutan",  desc:"Penjaga Hutan bertopi daun dengan busur kayu."},
+  {id:"wanderer", label:"Pengembara",     desc:"Pengembara bersyal besar dengan lentera hangat."},
+  {id:"fairy",    label:"Peri Kristal",   desc:"Peri Kristal kecil bersayap dengan tongkat bintang emas."}
+];
+function cleanCharacter(raw){
+  for (var i = 0; i < CHARACTERS.length; i++)
+    if (CHARACTERS[i].id === raw) return raw;
+  return "mage";
+}
+var START_TIME = 90, START_LIVES = 3, MAX_LIVES = 5;
+/* Sihir bertahap: L1 lompat/kristal, L2 perisai cahaya, L3 tongkat
+   menembakkan sihir, L4 lompat ganda sayap angin, L5 ledakan bintang.
+   Kemampuan level sebelumnya tetap dibawa ke level berikutnya. */
+var MAGIC = {shieldCost:30, shootCost:18, shootCooldown:0.38,
+             burstCost:55, burstCooldown:3, manaRegen:16, maxMana:100};
+
+function groundSeg(x, w){ return {x:x, y:462, w:w, h:120}; }
+function floatPlat(x, y, w){ return {x:x, y:y, w:w || 160, h:26}; }
+function crystalRow(x, y, n, gap){
+  var out = [];
+  for (var i = 0; i < n; i++) out.push({x:x + i*gap, y:y, taken:false});
+  return out;
+}
+function crystalArc(x, y, n){
+  var out = [];
+  for (var i = 0; i < n; i++){
+    var tt = n === 1 ? 0 : i/(n-1);
+    out.push({x:x + i*52, y:y - Math.sin(tt*Math.PI)*54, taken:false});
+  }
+  return out;
+}
+function enemyDef(x, min, max, speed, kind, hp, y){
+  return {x:x, min:min, max:max, speed:speed, kind:kind || "shadow",
+          hp:hp || 1, y:y || 462};
+}
+
+/* Lima level berurutan: latar, tantangan, musuh, dan sihir berbeda.
+   Skor, nyawa, dan total kristal berlanjut antarlevel; mengulang level
+   mengembalikan skor/nyawa ke awal level itu. */
+var LEVELS = [
+ {title:"Padang Senja", magic:"Lompat & Kristal Emas", time:80, worldW:3300,
+  story:"Cahaya hutan mulai padam. Kumpulkan kristal emas di padang senja, injak bayangan nakal dari atas, dan capai bendera pertama.",
+  hint:"Lari, lompat (tahan untuk lebih tinggi), kumpulkan kristal emas ◆.",
+  theme:{sky:["#24365f","#52679a","#9a7b9b","#d99a83","#7da98a"],
+         ground:["#2e6b52","#24543f","#12291f"], grass:"#57c98b", grassLight:"rgba(150,240,190,.75)",
+         tint:"rgba(64,190,170,.08)"},
+  platforms:[groundSeg(-80,700),groundSeg(760,520),groundSeg(1420,520),
+             groundSeg(2080,520),groundSeg(2740,640),
+             floatPlat(300,356,170),floatPlat(560,268,150),floatPlat(900,340,180),
+             floatPlat(1160,252,150),floatPlat(1540,348,180),floatPlat(1800,262,150),
+             floatPlat(2200,342,180),floatPlat(2460,254,150),floatPlat(2860,350,170)],
+  crystals:[].concat(crystalRow(330,308,3,56),crystalRow(580,220,3,52),
+             crystalArc(650,392,4),crystalRow(930,292,3,56),crystalRow(1180,204,3,52),
+             crystalArc(1310,392,4),crystalRow(1570,300,3,56),crystalRow(1820,214,3,52),
+             crystalArc(1970,392,4),crystalRow(2230,294,3,56),crystalRow(2480,206,3,52),
+             crystalArc(2630,392,4),crystalRow(2890,302,3,52),crystalRow(3040,398,3,56)),
+  enemies:[enemyDef(980,820,1180,58),enemyDef(1680,1480,1880,66),
+           enemyDef(2340,2140,2540,72)],
+  flag:{x:3120,y:462}},
+ {title:"Hutan Kunang-Kunang", magic:"Perisai Cahaya", time:85, worldW:3560,
+  story:"Kunang-kunang menuntunmu masuk hutan yang lebih gelap. Kristal memberimu Perisai Cahaya: tekan Sihir (J / tombol ✦) untuk menahan satu serangan.",
+  hint:"Sihir baru: Perisai Cahaya — tekan J atau tombol ✦ Sihir (mana 30). Kelelawar bayangan beterbangan di sini.",
+  theme:{sky:["#14264a","#2c4a72","#3f6b7a","#7a9b7d","#3d6b52"],
+         ground:["#245c46","#1b4634","#0c2419"], grass:"#45b57e", grassLight:"rgba(140,235,180,.72)",
+         tint:"rgba(80,220,190,.10)"},
+  platforms:[groundSeg(-80,620),groundSeg(690,480),groundSeg(1320,480),
+             groundSeg(1950,480),groundSeg(2580,980),
+             floatPlat(250,348,140),floatPlat(470,258,130),floatPlat(820,332,140),
+             floatPlat(1040,244,130),floatPlat(1450,340,140),floatPlat(1670,252,130),
+             floatPlat(2080,332,140),floatPlat(2300,244,130),floatPlat(2720,344,150),
+             floatPlat(2960,258,140)],
+  crystals:[].concat(crystalRow(270,300,3,48),crystalRow(490,210,3,46),
+             crystalArc(560,392,4),crystalRow(840,284,3,48),crystalRow(1060,196,3,46),
+             crystalArc(1190,392,4),crystalRow(1470,292,3,48),crystalRow(1690,204,3,46),
+             crystalArc(1820,392,4),crystalRow(2100,284,3,48),crystalRow(2320,196,3,46),
+             crystalArc(2450,392,4),crystalRow(2750,296,3,50),crystalRow(2980,210,3,48),
+             crystalRow(3160,398,3,56)),
+  enemies:[enemyDef(920,740,1120,78),enemyDef(1120,760,1240,96,"bat",1,318),
+           enemyDef(1560,1380,1740,84),enemyDef(2200,2010,2380,90),
+           enemyDef(2380,1980,2520,104,"bat",1,300),enemyDef(2880,2640,3060,88,"armored",2)],
+  flag:{x:3360,y:462}},
+ {title:"Lembah Bayangan", magic:"Tongkat Sihir Menembak", time:90, worldW:3660,
+  story:"Monster bayangan mulai menyerang: ada yang mengejarmu, ada yang meludahkan bola bayangan. Tongkatmu kini bisa menembakkan sihir — arahkan badan, lalu tekan Sihir!",
+  hint:"Sihir baru: tembakan tongkat — tekan J / X / tombol ✦ Sihir (mana 18, jeda singkat). Perisai kini menyala sendiri saat siap.",
+  theme:{sky:["#1b1745","#3a2c6e","#5c3f7d","#8a5a7d","#4a3a63"],
+         ground:["#3d3468","#2c2752","#161233"], grass:"#7a6fc0", grassLight:"rgba(190,175,255,.72)",
+         tint:"rgba(150,110,255,.12)"},
+  platforms:[groundSeg(-80,620),groundSeg(690,500),groundSeg(1340,500),
+             groundSeg(1990,500),groundSeg(2640,1020),
+             floatPlat(260,344,150),floatPlat(500,252,140),floatPlat(830,336,150),
+             floatPlat(1070,248,140),floatPlat(1480,340,150),floatPlat(1720,252,140),
+             floatPlat(2130,336,150),floatPlat(2370,248,140),floatPlat(2800,344,160),
+             floatPlat(3050,256,150)],
+  crystals:[].concat(crystalRow(285,296,3,50),crystalRow(520,204,3,48),
+             crystalArc(560,392,4),crystalRow(855,288,3,50),crystalRow(1090,200,3,48),
+             crystalArc(1210,392,4),crystalRow(1505,292,3,50),crystalRow(1740,204,3,48),
+             crystalArc(1860,392,4),crystalRow(2155,288,3,50),crystalRow(2390,200,3,48),
+             crystalArc(2510,392,4),crystalRow(2830,296,3,54),crystalRow(3075,208,3,50),
+             crystalRow(3260,398,3,56)),
+  enemies:[enemyDef(950,730,1140,70,"chaser"),enemyDef(1130,1130,1130,0,"spitter"),
+           enemyDef(1600,1390,1780,76,"chaser"),enemyDef(1780,1780,1780,0,"spitter"),
+           enemyDef(2250,2040,2430,82,"chaser"),enemyDef(2430,2000,2560,110,"bat",1,306),
+           enemyDef(2920,2700,3120,86,"armored",2),enemyDef(3160,3160,3160,0,"spitter")],
+  flag:{x:3460,y:462}},
+ {title:"Puncak Angin", magic:"Sayap Angin — Lompat Ganda", time:95, worldW:3820,
+  story:"Jalan naik ke pulau-pulau melayang di atas awan. Angin memberi Sayap Angin: tekan lompat sekali lagi di udara untuk lompat ganda melewati jurang lebar.",
+  hint:"Sihir baru: lompat ganda — tekan lompat lagi saat di udara. Jurang lebar di tengah hanya bisa dilewati dengan sayap angin.",
+  theme:{sky:["#2c4a7d","#5c84b8","#9ab8d4","#e8c9a8","#8ab8a0"],
+         ground:["#4a6b72","#37545c","#1c3038"], grass:"#7fc98b", grassLight:"rgba(200,245,205,.78)",
+         tint:"rgba(140,200,255,.10)"},
+  platforms:[groundSeg(-80,700),groundSeg(770,500),groundSeg(1420,500),
+             groundSeg(2260,500),groundSeg(2910,910),
+             floatPlat(300,330,150),floatPlat(540,238,140),floatPlat(900,322,150),
+             floatPlat(1130,232,140),floatPlat(1550,326,150),floatPlat(1790,236,140),
+             floatPlat(1985,250,150),floatPlat(2400,330,150),floatPlat(2640,240,140),
+             floatPlat(3060,338,160),floatPlat(3300,250,150)],
+  crystals:[].concat(crystalRow(325,282,3,50),crystalRow(560,190,3,48),
+             crystalArc(640,392,4),crystalRow(925,274,3,50),crystalRow(1150,184,3,48),
+             crystalArc(1290,392,4),crystalRow(1575,278,3,50),crystalRow(1810,188,3,48),
+             crystalArc(1960,360,5),crystalRow(2425,282,3,50),crystalRow(2660,192,3,48),
+             crystalArc(2780,392,4),crystalRow(3090,290,3,54),crystalRow(3325,202,3,50),
+             crystalRow(3500,398,3,56)),
+  enemies:[enemyDef(1000,820,1210,118,"wraith",1,300),enemyDef(1650,1480,1860,84,"chaser"),
+           enemyDef(2050,1920,2200,126,"wraith",1,286),enemyDef(2500,2320,2700,92,"armored",2),
+           enemyDef(3130,2960,3380,132,"wraith",1,302),enemyDef(3400,3400,3400,0,"spitter")],
+  flag:{x:3620,y:462}},
+ {title:"Kastel Kristal", magic:"Ledakan Bintang", time:110, worldW:3860,
+  story:"Kastel Kristal di depan mata, tetapi Bos Penjaga Bayangan mengunci gerbangnya. Kumpulkan cahaya bintang: tekan K atau tombol ★ untuk Ledakan Bintang, kalahkan bos, lalu capai bendera.",
+  hint:"Sihir baru: Ledakan Bintang — tekan K atau tombol ★ (mana 55) untuk menghantam semua musuh di sekelilingmu. Gerbang terbuka setelah bos kalah.",
+  theme:{sky:["#2c1c4a","#5c3263","#96506b","#e09a7a","#6b4a52"],
+         ground:["#54406b","#3d2f52","#1e1833"], grass:"#c98ab0", grassLight:"rgba(255,205,225,.75)",
+         tint:"rgba(255,150,130,.12)"},
+  platforms:[groundSeg(-80,620),groundSeg(690,480),groundSeg(1320,480),
+             groundSeg(1950,480),groundSeg(2580,1280),
+             floatPlat(260,344,150),floatPlat(500,252,140),floatPlat(830,336,150),
+             floatPlat(1060,248,140),floatPlat(1460,340,150),floatPlat(1690,252,140),
+             floatPlat(2090,336,150),floatPlat(2320,248,140),floatPlat(2920,340,160),
+             floatPlat(3180,258,160),floatPlat(3440,340,150)],
+  crystals:[].concat(crystalRow(285,296,3,50),crystalRow(520,204,3,48),
+             crystalArc(560,392,4),crystalRow(855,288,3,50),crystalRow(1080,200,3,48),
+             crystalArc(1190,392,4),crystalRow(1485,292,3,50),crystalRow(1710,204,3,48),
+             crystalArc(1820,392,4),crystalRow(2115,288,3,50),crystalRow(2340,200,3,48),
+             crystalArc(2450,392,4),crystalRow(2950,292,3,54),crystalRow(3210,210,3,54),
+             crystalRow(3470,292,3,50)),
+  enemies:[enemyDef(940,730,1120,82,"chaser"),enemyDef(1120,1120,1120,0,"spitter"),
+           enemyDef(1570,1380,1750,96,"armored",2),enemyDef(2200,2010,2380,90,"chaser"),
+           enemyDef(2380,1980,2520,124,"wraith",1,300),
+           enemyDef(3260,2960,3460,84,"boss",6)],
+  flag:{x:3660,y:462}}
+];
+var PLATFORMS = LEVELS[0].platforms;
+function cleanLevel(raw){
+  var n = Math.floor(Number(raw) || 1);
+  return Math.max(1, Math.min(LEVELS.length, n));
+}
+/* Progres tersimpan: level tertinggi yang terbuka + level yang tamat. */
+function cleanProgress(raw){
+  var p = (raw && typeof raw === "object") ? raw : {};
+  var completed = [];
+  if (Array.isArray(p.completed)){
+    p.completed.forEach(function(n){
+      n = cleanLevel(n);
+      if (completed.indexOf(n) < 0) completed.push(n);
+    });
+  }
+  var unlocked = Math.max(1, Math.min(LEVELS.length, Math.floor(Number(p.unlocked) || 1)));
+  completed.forEach(function(n){ unlocked = Math.max(unlocked, Math.min(LEVELS.length, n + 1)); });
+  return {unlocked:unlocked, completed:completed,
+          bestScore:Math.max(0, Math.floor(Number(p.bestScore) || 0))};
+}
+function unlockProgress(progress, completedLevel){
+  var p = cleanProgress(progress);
+  var n = cleanLevel(completedLevel);
+  if (p.completed.indexOf(n) < 0) p.completed.push(n);
+  p.unlocked = Math.max(p.unlocked, Math.min(LEVELS.length, n + 1));
+  return p;
+}
+
+function cleanName(raw){
+  var n = (raw == null ? "" : String(raw)).trim().replace(/\s+/g, " ").slice(0, 16);
+  return n === "" ? DEFAULT_NAME : n;
+}
+/* opts: {level, score, lives, coins} — skor/nyawa/kristal berlanjut
+   antarlevel; tanpa opts mulai segar dari Level 1. */
+function createGame(rawName, rawCharacter, opts){
+  opts = opts || {};
+  var level = cleanLevel(opts.level);
+  var def = LEVELS[level - 1];
+  var score = Math.max(0, Math.floor(Number(opts.score) || 0));
+  var lives = Math.max(1, Math.min(MAX_LIVES, Math.floor(Number(opts.lives) || START_LIVES)));
+  var coins = Math.max(0, Math.floor(Number(opts.coins) || 0));
+  PLATFORMS = def.platforms;
+  WORLD_W = def.worldW;
+  return {
+    name: cleanName(rawName),
+    character: cleanCharacter(rawCharacter),
+    status: "playing",               /* playing | paused | won | lost */
+    level: level, levelTitle: def.title, magicName: def.magic,
+    worldW: def.worldW, platforms: def.platforms, theme: def.theme,
+    timeLeft: def.time,
+    score: score, lives: lives, coins: coins, levelCoins: 0,
+    startScore: score, startLives: lives, startCoins: coins,
+    mana: MAGIC.maxMana, magicCooldown: 0, burstCooldown: 0,
+    shieldCharges: level >= 3 ? 1 : 0, shieldTime: 0, shieldTimer: 0,
+    projectiles: [], enemyShots: [], burstFx: 0, flagMsgCd: 0,
+    bossDefeated: level < 5,
+    crystals: def.crystals.map(function(c){ return {x:c.x, y:c.y, taken:false}; }),
+    enemies: def.enemies.map(function(d){
+      var boss = d.kind === "boss";
+      return {x:d.x, y:d.y, baseY:d.y, min:d.min, max:d.max, speed:d.speed,
+              kind:d.kind, hp:d.hp, maxHp:d.hp, dir:-1, alive:true, squash:0,
+              flash:0, shootTimer:1.2 + (d.x % 7) * 0.23, chargeTimer:3,
+              chargeTime:0, phase:(d.x % 13) * 0.7,
+              w:boss ? 88 : 44, h:boss ? 96 : 36};
+    }),
+    flag: {x:def.flag.x, y:def.flag.y},
+    player: {
+      x:90, y:462, w:34, h:52, vx:0, vy:0, face:1,
+      faceVisual:1, turn:1, turnFrom:1, turnTo:1,
+      onGround:true, coyote:0, jumpBuffer:0, invuln:0, jumpsUsed:0,
+      cast:0, wing:0,
+      runPhase:0, squash:0, blink:0, blinkTimer:2.4, breath:0
+    },
+    camX:0, elapsed:0
+  };
+}
+function overlap(a, b){
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+/* Satu langkah simulasi. input: {left,right,jumpPressed,jumpHeld}
+   Mengembalikan daftar kejadian: coin, stomp, hurt, fall, jump, land, win, lose. */
+function stepGame(s, input, dt){
+  var events = [];
+  if (s.status !== "playing") return events;
+  if (dt > 0.05) dt = 0.05;
+  s.elapsed += dt;
+  s.timeLeft -= dt;
+  if (s.timeLeft <= 0){
+    s.timeLeft = 0; s.status = "lost"; events.push("lose"); return events;
+  }
+  var p = s.player;
+
+  /* --- mana, cooldown sihir, perisai --- */
+  s.mana = Math.min(MAGIC.maxMana, s.mana + MAGIC.manaRegen * dt);
+  if (s.magicCooldown > 0) s.magicCooldown -= dt;
+  if (s.burstCooldown > 0) s.burstCooldown -= dt;
+  if (s.burstFx > 0) s.burstFx -= dt;
+  if (s.flagMsgCd > 0) s.flagMsgCd -= dt;
+  if (p.cast > 0) p.cast -= dt;
+  if (p.wing > 0) p.wing -= dt;
+  if (s.shieldTime > 0){
+    s.shieldTime -= dt;
+    if (s.shieldTime <= 0 && s.level < 3) s.shieldCharges = 0;
+  }
+  if (s.level >= 3 && s.shieldCharges <= 0){
+    /* Sejak Level 3 perisai menyala sendiri lagi sesudah 12 detik. */
+    s.shieldTimer -= dt;
+    if (s.shieldTimer <= 0){ s.shieldCharges = 1; events.push("shieldReady"); }
+  }
+  function damageEnemy(en, dmg){
+    if (!en.alive) return;
+    en.hp -= dmg; en.flash = 0.18;
+    if (en.hp <= 0){
+      en.alive = false; en.squash = 0.4;
+      s.score += en.kind === "boss" ? 1000 : 200;
+      events.push(en.kind === "boss" ? "bossDown" : "killEnemy");
+      if (en.kind === "boss") s.bossDefeated = true;
+    } else {
+      s.score += 50;
+      events.push(en.kind === "boss" ? "bossHit" : "hitEnemy");
+    }
+  }
+  function hurtPlayer(srcX){
+    if (p.invuln > 0) return false;
+    if (s.shieldCharges > 0){
+      s.shieldCharges = 0; s.shieldTime = 0; s.shieldTimer = 12;
+      p.invuln = 1.2;
+      p.vx = ((p.x + p.w/2) < srcX ? -1 : 1) * 220; p.vy = -320; p.onGround = false;
+      events.push("shieldBlock");
+      return false;
+    }
+    s.lives--; p.invuln = 1.6;
+    p.vx = ((p.x + p.w/2) < srcX ? -1 : 1) * 260; p.vy = -380; p.onGround = false;
+    events.push("hurt");
+    if (s.lives <= 0){ s.status = "lost"; events.push("lose"); return true; }
+    return false;
+  }
+
+  /* --- gerak horizontal: akselerasi halus, bukan teleport --- */
+  var target = (input.right ? MOVE_SPEED : 0) - (input.left ? MOVE_SPEED : 0);
+  var accel = p.onGround ? 2600 : 1700;
+  if (p.vx < target) p.vx = Math.min(target, p.vx + accel*dt);
+  else if (p.vx > target) p.vx = Math.max(target, p.vx - accel*dt);
+  if (target !== 0){
+    var nextFace = target > 0 ? 1 : -1;
+    if (nextFace !== p.face){
+      /* Balik badan sungguhan: arah gerak langsung berubah, tetapi
+         tampilan memutar ±0,34 detik — kaki melangkah memutar, pinggul
+         mendahului bahu, kepala menyusul, rambut/syal/jubah tertinggal,
+         dan alat berpindah sisi lewat depan badan (bukan gepeng kertas). */
+      p.turnFrom = p.faceVisual;
+      p.turnTo = nextFace;
+      p.turn = 0;
+      p.face = nextFace;
+    }
+  }
+  if (p.turn < 1){
+    p.turn = Math.min(1, p.turn + dt / 0.34);
+    var turnEase = p.turn * p.turn * (3 - 2 * p.turn);
+    p.faceVisual = p.turnFrom + (p.turnTo - p.turnFrom) * turnEase;
+    if (p.turn >= 1) p.faceVisual = p.turnTo;
+  } else {
+    p.faceVisual = p.face;
+  }
+
+  /* --- sihir: tombol Sihir (J/X/sentuh) & Ledakan Bintang (K/★) --- */
+  if (input.burstPressed){
+    if (s.level < 5) events.push("magicLocked");
+    else if (s.burstCooldown > 0) events.push("cooldown");
+    else if (s.mana < MAGIC.burstCost) events.push("manaEmpty");
+    else {
+      s.mana -= MAGIC.burstCost; s.burstCooldown = MAGIC.burstCooldown;
+      s.burstFx = 0.5; p.cast = 0.4;
+      var bcx = p.x + p.w/2, bcy = p.y - p.h/2;
+      for (var bi = 0; bi < s.enemies.length; bi++){
+        var ben = s.enemies[bi];
+        if (!ben.alive) continue;
+        var bdx = ben.x - bcx, bdy = (ben.y - ben.h/2) - bcy;
+        if (bdx*bdx + bdy*bdy < 285*285) damageEnemy(ben, 2);
+      }
+      s.enemyShots.length = 0;      /* ledakan menyapu bola bayangan */
+      events.push("burst");
+    }
+  }
+  if (input.magicPressed){
+    if (s.level < 2) events.push("magicLocked");
+    else if (s.level === 2){
+      if (s.shieldCharges > 0) events.push("shieldActive");
+      else if (s.magicCooldown > 0) events.push("cooldown");
+      else if (s.mana < MAGIC.shieldCost) events.push("manaEmpty");
+      else {
+        s.mana -= MAGIC.shieldCost; s.magicCooldown = 0.6;
+        s.shieldCharges = 1; s.shieldTime = 6; p.cast = 0.35;
+        events.push("shield");
+      }
+    } else if (s.magicCooldown > 0) events.push("cooldown");
+    else if (s.mana < MAGIC.shootCost) events.push("manaEmpty");
+    else {
+      /* Tongkat menembakkan sihir ke arah badan menghadap. */
+      s.mana -= MAGIC.shootCost; s.magicCooldown = MAGIC.shootCooldown;
+      p.cast = 0.3;
+      s.projectiles.push({x:p.x + p.w/2 + p.face*28, y:p.y - 40,
+                          vx:p.face*650, vy:-24, life:0.95});
+      events.push("shoot");
+    }
+  }
+
+  /* --- lompat: coyote time + buffer + tinggi variabel --- */
+  p.coyote = p.onGround ? 0.1 : Math.max(0, p.coyote - dt);
+  p.jumpBuffer = input.jumpPressed ? 0.12 : Math.max(0, p.jumpBuffer - dt);
+  if (p.jumpBuffer > 0 && (p.onGround || p.coyote > 0)){
+    p.vy = -JUMP_VEL; p.onGround = false; p.coyote = 0; p.jumpBuffer = 0;
+    p.jumpsUsed = 1;
+    p.squash = -0.22; events.push("jump");
+  } else if (p.jumpBuffer > 0 && s.level >= 4 && !p.onGround && p.jumpsUsed < 2){
+    /* Sayap Angin (Level 4+): lompat ganda sekali di udara. */
+    p.vy = -735; p.jumpBuffer = 0; p.jumpsUsed = 2; p.wing = 0.55;
+    p.squash = -0.18; events.push("doubleJump");
+  }
+  if (!input.jumpHeld && p.vy < -300) p.vy += GRAVITY * 1.9 * dt; /* lepas = lompat pendek */
+  var gravityNow = GRAVITY;
+  if (!p.onGround && input.jumpHeld && p.vy > -80) gravityNow = GRAVITY * 0.58; /* melayang lembut saat tombol ditahan */
+  p.vy = Math.min(920, p.vy + gravityNow * dt);
+
+  var wasGround = p.onGround, prevVy = p.vy;
+
+  /* --- integrasi X lalu tabrakan --- */
+  p.x += p.vx * dt;
+  if (p.x < 8){ p.x = 8; p.vx = 0; }
+  if (p.x > s.worldW - p.w - 8){ p.x = s.worldW - p.w - 8; p.vx = 0; }
+  /* Gerbang kastel terkunci sampai bos Level 5 kalah. */
+  if (s.level === 5 && !s.bossDefeated && p.x > s.flag.x - 96){
+    p.x = s.flag.x - 96; if (p.vx > 0) p.vx = 0;
+    if (s.flagMsgCd <= 0){ s.flagMsgCd = 2.6; events.push("flagLocked"); }
+  }
+  var box = {x:p.x, y:p.y - p.h, w:p.w, h:p.h};
+  for (var i = 0; i < s.platforms.length; i++){
+    var pl = s.platforms[i];
+    if (pl.h <= 30) continue;               /* platform melayang: hanya dari atas */
+    if (overlap(box, pl)){
+      if (p.vx > 0) p.x = pl.x - p.w; else if (p.vx < 0) p.x = pl.x + pl.w;
+      p.vx = 0; box.x = p.x;
+    }
+  }
+
+  /* --- integrasi Y lalu tabrakan (p.y = posisi kaki) --- */
+  var prevFeet = p.y;
+  p.y += p.vy * dt;
+  p.onGround = false;
+  for (var j = 0; j < s.platforms.length; j++){
+    var q = s.platforms[j];
+    var horiz = p.x + p.w > q.x + 4 && p.x < q.x + q.w - 4;
+    if (!horiz) continue;
+    if (p.vy >= 0 && prevFeet <= q.y + 1 && p.y >= q.y){
+      p.y = q.y; p.vy = 0; p.onGround = true;
+    } else if (q.h > 30 && p.vy < 0 && prevFeet - p.h >= q.y + q.h - 1 && p.y - p.h < q.y + q.h){
+      p.y = q.y + q.h + p.h; p.vy = 0;
+    }
+  }
+  if (p.onGround){
+    p.jumpsUsed = 0;
+    if (!wasGround){
+      p.squash = Math.min(0.3, Math.abs(prevVy) / 2600);
+      events.push("land");
+    }
+  }
+
+  /* --- jatuh ke jurang --- */
+  if (p.y > VIEW_H + 140){
+    s.lives--; events.push("fall");
+    if (s.lives <= 0){ s.status = "lost"; events.push("lose"); return events; }
+    p.x = Math.max(90, Math.min(p.x - 260, s.worldW - 200));
+    /* mundur ke tanah terdekat di kiri */
+    for (var k = s.platforms.length - 1; k >= 0; k--){
+      var g = s.platforms[k];
+      if (g.h > 30 && p.x >= g.x && p.x <= g.x + g.w - p.w) break;
+      if (g.h > 30 && g.x + g.w < p.x + 260 && g.x + g.w > 120) p.x = g.x + g.w - p.w - 30;
+    }
+    p.y = 462; p.vx = 0; p.vy = 0; p.invuln = 1.6;
+  }
+
+  /* --- animasi dasar karakter --- */
+  var speedRatio = Math.min(1, Math.abs(p.vx) / MOVE_SPEED);
+  if (p.onGround && speedRatio > 0.05) p.runPhase += dt * (6 + speedRatio * 7);
+  p.breath += dt * 2.1;
+  p.squash += (0 - p.squash) * Math.min(1, dt * 11);
+  p.blinkTimer -= dt;
+  if (p.blinkTimer <= 0){ p.blink = 0.13; p.blinkTimer = 2.2 + (s.elapsed % 1.3); }
+  if (p.blink > 0) p.blink -= dt;
+  if (p.invuln > 0) p.invuln -= dt;
+
+  /* --- musuh: perilaku berbeda tiap jenis --- */
+  var pcx0 = p.x + p.w/2, pcy0 = p.y - p.h/2;
+  for (var e = 0; e < s.enemies.length; e++){
+    var en = s.enemies[e];
+    if (en.flash > 0) en.flash -= dt;
+    if (en.squash > 0) en.squash -= dt;
+    if (!en.alive) continue;
+    var edx = pcx0 - en.x, adx = Math.abs(edx);
+    if (en.kind === "spitter"){
+      en.dir = edx >= 0 ? 1 : -1;
+      en.shootTimer -= dt;
+      if (en.shootTimer <= 0 && adx < 560 && Math.abs(pcy0 - (en.y - 24)) < 190){
+        en.shootTimer = 2.5;
+        var sdx = pcx0 - en.x, sdy = pcy0 - (en.y - 30);
+        var slen = Math.max(1, Math.sqrt(sdx*sdx + sdy*sdy));
+        s.enemyShots.push({x:en.x + en.dir*24, y:en.y - 30,
+                           vx:sdx/slen*265, vy:sdy/slen*265, life:2.6});
+        events.push("enemyShoot");
+      }
+    } else if (en.kind === "boss"){
+      en.chargeTimer -= dt; en.shootTimer -= dt;
+      if (en.chargeTime > 0){
+        en.chargeTime -= dt;
+        en.x += en.dir * 232 * dt;
+      } else if (en.chargeTimer <= 0 && adx < 620){
+        en.chargeTimer = 3.4; en.chargeTime = 0.72;
+        en.dir = edx >= 0 ? 1 : -1;
+        events.push("bossCharge");
+      } else {
+        if (adx < 520) en.dir = edx >= 0 ? 1 : -1;
+        en.x += en.dir * en.speed * dt;
+      }
+      if (en.x < en.min){ en.x = en.min; en.dir = 1; en.chargeTime = 0; }
+      if (en.x > en.max){ en.x = en.max; en.dir = -1; en.chargeTime = 0; }
+      if (en.shootTimer <= 0 && adx < 680){
+        en.shootTimer = en.hp <= 3 ? 2.6 : 3.2;
+        var spreads = en.hp <= 3 ? [-0.16, 0, 0.16] : [0];
+        for (var si = 0; si < spreads.length; si++){
+          var bdx2 = pcx0 - en.x, bdy2 = pcy0 - (en.y - 62);
+          var blen = Math.max(1, Math.sqrt(bdx2*bdx2 + bdy2*bdy2));
+          var bang = Math.atan2(bdy2, bdx2) + spreads[si];
+          s.enemyShots.push({x:en.x + (edx >= 0 ? 42 : -42), y:en.y - 62,
+                             vx:Math.cos(bang)*252, vy:Math.sin(bang)*252, life:2.8});
+        }
+        events.push("enemyShoot");
+      }
+    } else if (en.kind === "chaser" && adx < 440 && Math.abs(p.y - en.y) < 150){
+      /* Monster pengejar: menyerang mendekati pemain. */
+      en.dir = edx >= 0 ? 1 : -1;
+      en.x += en.dir * 138 * dt;
+      if (en.x < en.min) en.x = en.min;
+      if (en.x > en.max) en.x = en.max;
+    } else {
+      var spd = en.speed;
+      if ((en.kind === "bat" || en.kind === "wraith") && adx < 380){
+        en.dir = edx >= 0 ? 1 : -1; spd = en.speed * 1.25;
+      }
+      en.x += en.dir * spd * dt;
+      if (en.x < en.min){ en.x = en.min; en.dir = 1; }
+      if (en.x > en.max){ en.x = en.max; en.dir = -1; }
+    }
+    if (en.kind === "bat" || en.kind === "wraith"){
+      en.y = en.baseY + Math.sin(s.elapsed * 2.6 + en.phase) * 26;
+    }
+  }
+
+  /* --- proyektil sihir pemain --- */
+  for (var pi = s.projectiles.length - 1; pi >= 0; pi--){
+    var pr = s.projectiles[pi];
+    pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.vy += 130 * dt; pr.life -= dt;
+    var prHit = false;
+    for (var pe = 0; pe < s.enemies.length; pe++){
+      var pen = s.enemies[pe];
+      if (!pen.alive) continue;
+      if (pr.x > pen.x - pen.w/2 - 8 && pr.x < pen.x + pen.w/2 + 8 &&
+          pr.y > pen.y - pen.h - 8 && pr.y < pen.y + 8){
+        damageEnemy(pen, 1);
+        events.push("projectileHit");
+        prHit = true;
+        break;
+      }
+    }
+    if (prHit || pr.life <= 0 || pr.x < 0 || pr.x > s.worldW)
+      s.projectiles.splice(pi, 1);
+  }
+  /* --- bola bayangan musuh --- */
+  for (var oi = s.enemyShots.length - 1; oi >= 0; oi--){
+    var orb = s.enemyShots[oi];
+    orb.x += orb.vx * dt; orb.y += orb.vy * dt; orb.life -= dt;
+    var orbDead = orb.life <= 0 || orb.y > VIEW_H + 40;
+    if (!orbDead && orb.x > p.x - 6 && orb.x < p.x + p.w + 6 &&
+        orb.y > p.y - p.h - 6 && orb.y < p.y + 6){
+      orbDead = true;
+      if (hurtPlayer(orb.x)) return events;
+    }
+    if (orbDead) s.enemyShots.splice(oi, 1);
+  }
+
+  /* --- kristal --- */
+  var pcx = p.x + p.w/2, pcy = p.y - p.h/2;
+  for (var c = 0; c < s.crystals.length; c++){
+    var cr = s.crystals[c];
+    if (cr.taken) continue;
+    var dx = cr.x - pcx, dy = cr.y - pcy;
+    if (dx*dx + dy*dy < 42*42){
+      cr.taken = true; s.coins++; s.levelCoins++; s.score += 100; events.push("coin");
+    }
+  }
+
+  /* --- musuh: injak dari atas / kena dari samping --- */
+  for (var m = 0; m < s.enemies.length; m++){
+    var em = s.enemies[m];
+    if (!em.alive) continue;
+    var ebox = {x:em.x - em.w/2, y:em.y - em.h, w:em.w, h:em.h};
+    var pbox = {x:p.x, y:p.y - p.h, w:p.w, h:p.h};
+    if (!overlap(pbox, ebox)) continue;
+    var stomp = p.vy > 60 && prevFeet <= ebox.y + 18;
+    if (stomp){
+      damageEnemy(em, 1);
+      if (!em.alive) em.squash = 0.35;
+      p.vy = input.jumpHeld ? -640 : -470;
+      p.onGround = false; p.jumpsUsed = Math.min(p.jumpsUsed, 1);
+      p.invuln = Math.max(p.invuln, 0.45);
+      events.push("stomp");
+    } else if (p.invuln <= 0){
+      if (hurtPlayer(em.x)) return events;
+    }
+  }
+
+  /* --- bendera akhir --- */
+  if (pcx >= s.flag.x - 6 && p.y >= s.flag.y - 130 && s.bossDefeated){
+    s.status = "won";
+    s.score += Math.ceil(s.timeLeft) * 10 + (s.level >= 5 ? s.lives * 250 : 0);
+    events.push("win");
+    return events;
+  }
+
+  /* --- kamera mengikuti dengan halus --- */
+  var camTarget = Math.max(0, Math.min(s.worldW - VIEW_W, pcx - VIEW_W * 0.42));
+  s.camX += (camTarget - s.camX) * Math.min(1, dt * 5.5);
+  return events;
+}
+
+/* Ekspor untuk uji Node (diabaikan browser). */
+if (typeof module !== "undefined" && module.exports){
+  module.exports = {createGame:createGame, stepGame:stepGame, cleanName:cleanName,
+                    CHARACTERS:CHARACTERS, cleanCharacter:cleanCharacter,
+                    LEVELS:LEVELS, MAGIC:MAGIC, cleanLevel:cleanLevel,
+                    cleanProgress:cleanProgress, unlockProgress:unlockProgress,
+                    VIEW_W:VIEW_W, VIEW_H:VIEW_H};
+}
+
+/* ============================================================
+   Lapisan browser
+   ============================================================ */
+if (typeof document !== "undefined"){
+(function(){
+  var params = new URLSearchParams(location.search);
+  var isEmbed = params.get("embed") === "1";
+  if (isEmbed) document.body.classList.add("embed");
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var stage = document.getElementById("stage");
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var hud = document.getElementById("hud");
+  var hudName = document.getElementById("hudName");
+  var hudCoins = document.getElementById("hudCoins");
+  var hudScore = document.getElementById("hudScore");
+  var hudLives = document.getElementById("hudLives");
+  var hudTime = document.getElementById("hudTime");
+  var overlay = document.getElementById("overlay");
+  var ovTitle = document.getElementById("ovTitle");
+  var ovText = document.getElementById("ovText");
+  var nameBox = document.getElementById("nameBox");
+  var nameInput = document.getElementById("nameInput");
+  var btnMain = document.getElementById("btnMain");
+  var btnAlt = document.getElementById("btnAlt");
+  var controlHint = document.getElementById("controlHint");
+  var btnControl = document.getElementById("btnControl");
+  var btnScreen = document.getElementById("btnScreen");
+  var screenHint = document.getElementById("screenHint");
+  var screenButtons = Array.prototype.slice.call(document.querySelectorAll("[data-screen]"));
+  var btnMusic = document.getElementById("btnMusic");
+  var controlButtons = Array.prototype.slice.call(document.querySelectorAll("[data-control]"));
+  var charButtons = Array.prototype.slice.call(document.querySelectorAll("[data-character]"));
+  var charHint = document.getElementById("charHint");
+  var hudLevel = document.getElementById("hudLevel");
+  var hudMana = document.getElementById("hudMana");
+  var manaFill = document.getElementById("manaFill");
+  var toast = document.getElementById("toast");
+  var levelBox = document.getElementById("levelBox");
+  var levelMap = document.getElementById("levelMap");
+  var levelStory = document.getElementById("levelStory");
+  var btnThird = document.getElementById("btnThird");
+  var tMagic = document.getElementById("tMagic");
+  var tBurst = document.getElementById("tBurst");
+  var charBox = document.getElementById("charBox");
+  var controlBoxEl = document.getElementById("controlBox");
+  var screenBoxEl = document.getElementById("screenBox");
+  function storeGet(key){
+    try { return window.localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function storeSet(key, value){
+    try { window.localStorage.setItem(key, value); } catch (e) {}
+  }
+  /* Progres 5 level tersimpan di perangkat (aman bila storage diblokir). */
+  var progress = cleanProgress(null);
+  try { progress = cleanProgress(JSON.parse(storeGet("lumina-progress-v1") || "null")); } catch (e) {}
+  var queryLevel = params.get("level");
+  var selectedLevel = queryLevel ? Math.min(cleanLevel(queryLevel), progress.unlocked)
+                                 : progress.unlocked;
+  function saveProgress(){
+    storeSet("lumina-progress-v1", JSON.stringify(progress));
+  }
+  function renderLevelMap(){
+    levelMap.innerHTML = "";
+    LEVELS.forEach(function(def, idx){
+      var n = idx + 1;
+      if (idx > 0){
+        var path = document.createElement("span");
+        path.className = "levelPath";
+        levelMap.appendChild(path);
+      }
+      var btn = document.createElement("button");
+      btn.type = "button";
+      var locked = n > progress.unlocked;
+      var done = progress.completed.indexOf(n) >= 0;
+      btn.className = "levelNode" + (locked ? " locked" : "") + (done ? " done" : "");
+      btn.setAttribute("aria-pressed", n === selectedLevel ? "true" : "false");
+      btn.setAttribute("aria-label", "Level " + n + ": " + def.title +
+        (locked ? " (terkunci, selesaikan level sebelumnya)" : done ? " (sudah tamat)" : ""));
+      btn.innerHTML = (locked ? "🔒" : done ? "✓" : n) +
+        "<small>Level " + n + "</small>";
+      btn.addEventListener("click", function(){
+        if (locked){
+          showToast("Level " + n + " masih terkunci. Selesaikan Level " + (n - 1) + " dulu ya.");
+          return;
+        }
+        selectedLevel = n;
+        renderLevelMap();
+      });
+      levelMap.appendChild(btn);
+    });
+    var def = LEVELS[selectedLevel - 1];
+    levelStory.innerHTML = "<b>Level " + selectedLevel + " — " + def.title +
+      ".</b> " + def.story + " <b>Sihir: " + def.magic + ".</b>";
+    if (overlayMode === "map")
+      btnMain.textContent = "Mulai Level " + selectedLevel;
+  }
+  var toastTimer = null;
+  function showToast(html, ms){
+    toast.innerHTML = html;
+    toast.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toast.classList.remove("show"); }, ms || 3600);
+  }
+  /* Pilihan karakter tersimpan, bisa juga lewat ?character=ranger */
+  var selectedCharacter = cleanCharacter(storeGet("lumina-character") || "mage");
+  var queryCharacter = params.get("character");
+  if (queryCharacter) selectedCharacter = cleanCharacter(queryCharacter);
+  function setCharacter(id){
+    selectedCharacter = cleanCharacter(id);
+    charButtons.forEach(function(btn){
+      btn.setAttribute("aria-pressed",
+        btn.getAttribute("data-character") === selectedCharacter ? "true" : "false");
+    });
+    for (var i = 0; i < CHARACTERS.length; i++){
+      if (CHARACTERS[i].id === selectedCharacter)
+        charHint.textContent = CHARACTERS[i].desc + " Kemampuan semua karakter sama.";
+    }
+    /* Berlaku langsung juga saat jeda / layar akhir, tanpa mengulang permainan. */
+    if (typeof state !== "undefined" && state) state.character = selectedCharacter;
+    storeSet("lumina-character", selectedCharacter);
+  }
+  charButtons.forEach(function(btn){
+    btn.addEventListener("click", function(){ setCharacter(btn.getAttribute("data-character")); });
+  });
+  var controlMode = "normal";
+  var CONTROL_LABELS = {
+    "normal":"Biasa",
+    "one-right":"Satu tangan kanan",
+    "one-left":"Satu tangan kiri"
+  };
+  var CONTROL_HINTS = {
+    "normal":"Biasa: arah di kiri, ✦ Sihir dan Lompat di kanan (★ Ledakan di Level 5).",
+    "one-right":"Semua tombol di kanan. Tahan arah, geser jempol ke atas untuk lompat, atau geser ke ✦ Sihir untuk menembak sambil tetap berlari.",
+    "one-left":"Semua tombol di kiri. Tahan arah, geser jempol ke atas untuk lompat, atau geser ke ✦ Sihir untuk menembak sambil tetap berlari."
+  };
+
+  nameInput.value = storeGet("lumina-name") || "";
+  var state = createGame(nameInput.value, selectedCharacter, {level:selectedLevel});
+  setCharacter(selectedCharacter);
+  state.status = "paused";           /* layar nama dulu */
+  var started = false;
+  var input = {left:false, right:false, jumpPressed:false, jumpHeld:false,
+               magicPressed:false, burstPressed:false};
+  var particles = [];
+  var fireflies = [];
+  var FLY_N = reduced ? 10 : 34;     /* partikel dibatasi agar ringan */
+  for (var i = 0; i < FLY_N; i++){
+    fireflies.push({x:Math.random()*WORLD_W, y:120 + Math.random()*300,
+                    ph:Math.random()*Math.PI*2, sp:0.4 + Math.random()*0.8});
+  }
+  /* pohon & jamur dekoratif (posisi tetap, digambar ulang tiap frame) */
+  var trees = [], shrooms = [], stars = [];
+  for (var t = 0; t < 46; t++) trees.push({x:t*86 + ((t*37)%41), s:0.75 + ((t*53)%40)/80, far:t%2===0});
+  for (var m2 = 0; m2 < 30; m2++) shrooms.push({x:60 + m2*127 + ((m2*29)%53), s:0.7 + ((m2*31)%30)/45, hue:m2%3});
+  for (var st = 0; st < 70; st++) stars.push({x:(st*137)%VIEW_W, y:(st*61)%240, r:0.8 + (st%3)*0.55, ph:st*0.7});
+
+  /* ---------- ukuran layar: Otomatis / Portrait / Landscape ----------
+     Portrait memakai lebar pandang logis 620 (bukan 960) sehingga scene
+     gameplay tampil besar seperti semula dan mudah terbaca, diletakkan
+     di tengah-bawah panggung satu layar penuh. Ruang atas diisi langit
+     senja/bintang/bulan/siluet hutan/tulisan sihir, ruang bawah diisi
+     tanah/akar/jamur/kristal redup di belakang tombol. HUD dan tombol
+     adalah overlay, tidak memakan scene. Landscape tetap 960x540. */
+  var screenMode = "auto", effectiveScreen = "landscape";
+  var savedScreenMode = storeGet("lumina-screen-mode");
+  if (savedScreenMode) screenMode = savedScreenMode;
+  var SCREEN_LABELS = {"auto":"Otomatis","portrait":"Portrait","landscape":"Landscape"};
+  var SCREEN_HINTS = {
+    "auto":"Otomatis mengikuti orientasi perangkat.",
+    "portrait":"Portrait dikunci: tinggi dan lega untuk ponsel.",
+    "landscape":"Landscape dikunci: lebar 16:9 untuk PC."
+  };
+  var queryScreen = params.get("screen");
+  if (SCREEN_LABELS[queryScreen]) screenMode = queryScreen;
+  function detectScreen(){
+    if (screenMode !== "auto") return screenMode;
+    var portraitQuery = window.matchMedia && window.matchMedia("(orientation: portrait)").matches;
+    return (portraitQuery || window.innerHeight > window.innerWidth) ? "portrait" : "landscape";
+  }
+  var scale = 1, offX = 0, offY = 0, canvasDpr = 1;
+  function resize(){
+    effectiveScreen = detectScreen();
+    document.body.classList.toggle("screen-portrait", effectiveScreen === "portrait");
+    document.body.classList.toggle("screen-landscape", effectiveScreen === "landscape");
+    VIEW_W = effectiveScreen === "portrait" ? 620 : 960;
+    if (state) state.camX = Math.max(0, Math.min(WORLD_W - VIEW_W, state.camX));
+    var r = stage.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvasDpr = dpr;
+    canvas.width = Math.max(320, Math.round(r.width * dpr));
+    canvas.height = Math.max(240, Math.round(r.height * dpr));
+    if (effectiveScreen === "portrait"){
+      /* Cadangan bawah untuk tombol sentuh (+ petunjuk satu tangan) dan
+         cadangan atas minimum untuk HUD; selebihnya ruang suasana hidup.
+         Scene hanya menyusut bila panggung memang terlalu pendek/lebar,
+         supaya tidak pernah tertutup tombol. */
+      var bottomPad = parseFloat(getComputedStyle(document.documentElement)
+        .getPropertyValue("--bottom-padding")) || 0;
+      var reserveCss = (r.height >= 700 ? 118 : 86) + bottomPad;
+      var topCss = 64;
+      scale = Math.min(canvas.width / VIEW_W,
+                       Math.max(0.2, (r.height - reserveCss - topCss) * dpr / VIEW_H));
+      offX = (canvas.width - VIEW_W * scale) / 2;
+      offY = Math.max(topCss * dpr, canvas.height - VIEW_H*scale - reserveCss * dpr);
+    } else {
+      scale = Math.min(canvas.width / VIEW_W, canvas.height / VIEW_H);
+      offX = (canvas.width - VIEW_W * scale) / 2;
+      offY = (canvas.height - VIEW_H * scale) / 2;
+    }
+  }
+  function setScreenMode(mode){
+    if (!SCREEN_LABELS[mode]) mode = "auto";
+    screenMode = mode;
+    storeSet("lumina-screen-mode", mode);
+    screenButtons.forEach(function(btn){
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-screen") === mode ? "true" : "false");
+    });
+    screenHint.textContent = SCREEN_HINTS[mode];
+    btnScreen.title = "Layar: " + SCREEN_LABELS[mode];
+    btnScreen.setAttribute("aria-label", "Ukuran layar: " + SCREEN_LABELS[mode] + ". Tekan untuk mengganti.");
+    resize();
+    /* Ukuran panggung berubah sesudah kelas diterapkan; ukur ulang sekali lagi. */
+    requestAnimationFrame(resize);
+  }
+  screenButtons.forEach(function(btn){
+    btn.addEventListener("click", function(){ setScreenMode(btn.getAttribute("data-screen")); });
+  });
+  btnScreen.addEventListener("click", function(){
+    var order = ["auto", "portrait", "landscape"];
+    setScreenMode(order[(order.indexOf(screenMode) + 1) % order.length]);
+  });
+  window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", function(){ setTimeout(resize, 60); });
+  setScreenMode(screenMode);
+
+
+  /* ---------- musik latar sintesis ringan, orisinal ----------
+     Piano lembut, pad senar halus, dan petikan harpa dibuat langsung
+     dengan WebAudio. Tidak ada file lagu, jadi tetap ringan. Musik
+     hanya mulai sesudah pemain menekan Mulai. */
+  var music = {ctx:null, master:null, timer:null, step:0, nextTime:0, muted:false};
+  var CHORDS = [
+    [261.63,329.63,392.00,493.88], /* Cmaj7 */
+    [220.00,261.63,329.63,392.00], /* Am7 */
+    [174.61,220.00,261.63,329.63], /* Fmaj7 */
+    [196.00,246.94,293.66,392.00]  /* Gadd9 */
+  ];
+  var MELODY = [659.25,0,587.33,523.25,0,493.88,587.33,0,
+                523.25,0,440.00,493.88,0,392.00,440.00,0,
+                440.00,0,523.25,659.25,0,587.33,523.25,0,
+                493.88,0,587.33,783.99,0,659.25,587.33,0];
+  function musicNote(freq, at, dur, gain, type){
+    if (!music.ctx || music.muted) return;
+    var osc = music.ctx.createOscillator(), g = music.ctx.createGain();
+    var filter = music.ctx.createBiquadFilter();
+    osc.type = type || "sine"; osc.frequency.value = freq;
+    filter.type = "lowpass"; filter.frequency.value = type === "triangle" ? 1800 : 2600;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain, at + 0.035);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(filter); filter.connect(g); g.connect(music.master);
+    osc.start(at); osc.stop(at + dur + 0.05);
+  }
+  function musicPad(freq, at, dur){
+    if (!music.ctx || music.muted) return;
+    [-4,4].forEach(function(cents){
+      var osc = music.ctx.createOscillator(), g = music.ctx.createGain(), f = music.ctx.createBiquadFilter();
+      osc.type = "triangle"; osc.frequency.value = freq; osc.detune.value = cents;
+      f.type = "lowpass"; f.frequency.value = 950;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(0.012, at + 1.1);
+      g.gain.setValueAtTime(0.012, at + dur - 1.1);
+      g.gain.linearRampToValueAtTime(0.0001, at + dur);
+      osc.connect(f); f.connect(g); g.connect(music.master);
+      osc.start(at); osc.stop(at + dur + 0.05);
+    });
+  }
+  function scheduleMusic(){
+    if (!music.ctx || music.muted) return;
+    var beat = 0.62;
+    while (music.nextTime < music.ctx.currentTime + 1.4){
+      var step = music.step, bar = (Math.floor(step / 8) + state.level - 1) % CHORDS.length;
+      if (step % 8 === 0){
+        CHORDS[bar].forEach(function(freq){ musicPad(freq, music.nextTime, beat*8); });
+        musicNote(CHORDS[bar][0]/2, music.nextTime, 2.8, 0.035, "sine");
+      }
+      if (step % 4 === 2) musicNote(CHORDS[bar][2]*2, music.nextTime, 1.5, 0.018, "triangle");
+      var melody = MELODY[step % MELODY.length];
+      if (melody) musicNote(melody, music.nextTime, 1.35, 0.045, "triangle");
+      music.nextTime += beat;
+      music.step++;
+    }
+  }
+  function startMusic(){
+    if (music.muted) return;
+    try {
+      if (!music.ctx){
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        music.ctx = new AC();
+        music.master = music.ctx.createGain();
+        music.master.gain.value = 0.72;
+        var comp = music.ctx.createDynamicsCompressor();
+        music.master.connect(comp); comp.connect(music.ctx.destination);
+      }
+      if (music.ctx.state === "suspended") music.ctx.resume();
+      if (!music.timer){
+        music.nextTime = music.ctx.currentTime + 0.08;
+        scheduleMusic();
+        music.timer = setInterval(scheduleMusic, 350);
+      }
+    } catch (e) { /* audio opsional; game tetap berjalan */ }
+  }
+  function pauseMusic(){
+    if (music.ctx && music.ctx.state === "running") music.ctx.suspend();
+  }
+  function magicChime(base){
+    if (!music.ctx || music.muted || music.ctx.state !== "running") return;
+    var at = music.ctx.currentTime + 0.01;
+    [1,1.5,2].forEach(function(mult,i){ musicNote(base*mult, at+i*0.055, 0.75, 0.026-i*0.005, "sine"); });
+  }
+  btnMusic.addEventListener("click", function(){
+    music.muted = !music.muted;
+    btnMusic.textContent = music.muted ? "♪̸" : "♪";
+    btnMusic.title = music.muted ? "Musik latar: mati" : "Musik latar: menyala";
+    btnMusic.setAttribute("aria-label", music.muted ? "Nyalakan musik latar" : "Matikan musik latar");
+    if (music.muted) pauseMusic();
+    else if (started && state.status === "playing") startMusic();
+  });
+
+  /* ---------- alur layar: peta level → main → lanjut / ulangi ---------- */
+  var overlayMode = "map";   /* map | pause | complete | gameover | tamat */
+  function setCardSections(mapVisible){
+    charBox.hidden = false;
+    levelBox.hidden = !mapVisible;
+    nameBox.hidden = !mapVisible;
+    controlBoxEl.hidden = false;
+    screenBoxEl.hidden = false;
+  }
+  function showNameScreen(title, text){
+    overlayMode = "map";
+    ovTitle.textContent = title;
+    ovText.textContent = text;
+    setCardSections(true);
+    renderLevelMap();
+    btnAlt.hidden = true;
+    btnThird.hidden = true;
+    overlay.hidden = false;
+    hud.hidden = true;
+    document.body.classList.remove("playing");
+    resize();
+  }
+  function showMap(){
+    var next = progress.unlocked;
+    selectedLevel = Math.min(selectedLevel, progress.unlocked);
+    showNameScreen("Lumina: Penjaga Kristal",
+      progress.completed.length >= 5
+        ? "Semua level sudah tamat dan cahaya hutan kembali. Main lagi level mana pun dari peta."
+        : "Pilih karakter, tulis namanya, lalu pilih level di peta. Level " + next +
+          " adalah perjalanan terbarumu; progres tersimpan di perangkat ini.");
+  }
+  function startLevel(level, carry){
+    selectedLevel = cleanLevel(level);
+    var opts = {level:selectedLevel};
+    if (carry){
+      opts.score = carry.score; opts.lives = carry.lives; opts.coins = carry.coins;
+    }
+    storeSet("lumina-name", nameInput.value.trim());
+    state = createGame(nameInput.value, selectedCharacter, opts);
+    started = true;
+    overlayMode = "playing";
+    magic.idx = 0; magic.phase = "wait"; magic.t = 0;
+    magic.wait = reduced ? 14 : 7;
+    overlay.hidden = true;
+    hud.hidden = false;
+    document.body.classList.add("playing");
+    tMagic.hidden = selectedLevel < 2;
+    tBurst.hidden = selectedLevel < 5;
+    resize();
+    lastHud = "";
+    syncHud();
+    startMusic();
+    var def = LEVELS[selectedLevel - 1];
+    showToast("<b>Level " + selectedLevel + " — " + def.title + "</b><br>" + def.hint, 5200);
+    canvas.focus && canvas.focus();
+  }
+  function startGame(){ startLevel(selectedLevel, null); }
+  function retryLevel(){
+    /* Ulangi level yang sama; skor/nyawa kembali ke awal level ini. */
+    startLevel(state.level, {score:state.startScore, lives:state.startLives,
+                             coins:state.startCoins});
+  }
+  function showEnd(){
+    var won = state.status === "won";
+    var def = LEVELS[state.level - 1];
+    pauseMusic();
+    document.body.classList.remove("playing");
+    setCardSections(false);
+    btnThird.hidden = false;
+    btnThird.textContent = "Peta Level";
+    if (won){
+      progress = unlockProgress(progress, state.level);
+      progress.bestScore = Math.max(progress.bestScore, state.score);
+      saveProgress();
+      if (state.level >= 5){
+        overlayMode = "tamat";
+        ovTitle.textContent = "🎉 " + state.name + " mengembalikan cahaya hutan!";
+        ovText.textContent = "Bos Penjaga Bayangan kalah, gerbang Kastel Kristal terbuka, dan hutan kembali bercahaya. " +
+          "Kristal emas total " + state.coins + " · Skor akhir " + state.score +
+          " · Nyawa tersisa " + state.lives + ". Terima kasih sudah menemani perjalanan lima level ini.";
+        btnMain.textContent = "Main Lagi dari Level 1";
+        btnAlt.hidden = false;
+        btnAlt.textContent = "Ulangi Level 5";
+      } else {
+        overlayMode = "complete";
+        var nextDef = LEVELS[state.level];
+        ovTitle.textContent = "✨ Level " + state.level + " selesai!";
+        ovText.textContent = def.title + " kembali bercahaya. Kristal level ini " +
+          state.levelCoins + "/" + state.crystals.length + " · Skor " + state.score +
+          " · Nyawa " + state.lives + " berlanjut ke level berikutnya. " +
+          "Berikutnya Level " + (state.level + 1) + " — " + nextDef.title +
+          ": sihir baru " + nextDef.magic + ".";
+        btnMain.textContent = "Lanjut Level " + (state.level + 1);
+        btnAlt.hidden = false;
+        btnAlt.textContent = "Ulangi Level " + state.level;
+      }
+    } else {
+      overlayMode = "gameover";
+      ovTitle.textContent = "Game Over — Level " + state.level;
+      ovText.textContent = (state.timeLeft <= 0
+          ? "Waktu habis di " + def.title + ". "
+          : "Nyawa habis di " + def.title + ". ") +
+        state.name + " bisa mencoba lagi level ini; skor dan nyawa kembali seperti saat mulai level. " +
+        "Kristal level ini " + state.levelCoins + "/" + state.crystals.length + ".";
+      btnMain.textContent = "Ulangi Level " + state.level;
+      btnAlt.hidden = false;
+      btnAlt.textContent = "Ganti Karakter";
+    }
+    overlay.hidden = false;
+    if (!isEmbed) resize();
+  }
+  function togglePause(){
+    if (!started) return;
+    if (state.status === "playing"){
+      state.status = "paused";
+      overlayMode = "pause";
+      ovTitle.textContent = "Jeda — Level " + state.level + " " + state.levelTitle;
+      ovText.textContent = state.name + " beristirahat sejenak. Sihir level ini: " +
+        state.magicName + ". Karakter, kontrol, dan ukuran layar bisa diganti di bawah.";
+      setCardSections(false);
+      btnMain.textContent = "Lanjut Main";
+      btnAlt.hidden = false;
+      btnAlt.textContent = "Ulangi Level Ini";
+      btnThird.hidden = false;
+      btnThird.textContent = "Peta Level";
+      overlay.hidden = false;
+      pauseMusic();
+    } else if (state.status === "paused" && overlayMode === "pause"){
+      state.status = "playing";
+      overlayMode = "playing";
+      overlay.hidden = true;
+      startMusic();
+    }
+  }
+  btnMain.addEventListener("click", function(){
+    if (overlayMode === "pause") togglePause();
+    else if (overlayMode === "complete"){
+      /* Skor, nyawa (+1 bonus, maks 5), dan kristal berlanjut. */
+      startLevel(state.level + 1, {score:state.score,
+        lives:Math.min(MAX_LIVES, state.lives + 1), coins:state.coins});
+    }
+    else if (overlayMode === "gameover") retryLevel();
+    else if (overlayMode === "tamat") startLevel(1, null);
+    else startGame();
+  });
+  btnAlt.addEventListener("click", function(){
+    if (overlayMode === "pause" || overlayMode === "complete" || overlayMode === "tamat")
+      retryLevel();
+    else if (overlayMode === "gameover") showMap();
+  });
+  btnThird.addEventListener("click", function(){ showMap(); });
+  document.getElementById("btnPause").addEventListener("click", togglePause);
+  document.getElementById("btnRestart").addEventListener("click", function(){
+    if (started) retryLevel();
+  });
+  nameInput.addEventListener("keydown", function(e){
+    if (e.key === "Enter"){ e.preventDefault(); startGame(); }
+  });
+
+  /* ---------- input keyboard ---------- */
+  var keys = {};
+  function refreshInput(){
+    input.left  = !!(keys.ArrowLeft || keys.KeyA);
+    input.right = !!(keys.ArrowRight || keys.KeyD);
+    var jump = !!(keys.Space || keys.ArrowUp || keys.KeyW || touchJump);
+    if (jump && !input.jumpHeld) input.jumpPressed = true;
+    input.jumpHeld = jump;
+    input.left = input.left || touchLeft;
+    input.right = input.right || touchRight;
+  }
+  window.addEventListener("keydown", function(e){
+    if (document.activeElement === nameInput) return;
+    if (["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space"].indexOf(e.code) >= 0) e.preventDefault();
+    if (e.code === "KeyP" || e.code === "Escape"){ togglePause(); return; }
+    if (!e.repeat && (e.code === "KeyJ" || e.code === "KeyX" || e.code === "KeyF"))
+      input.magicPressed = true;
+    if (!e.repeat && e.code === "KeyK") input.burstPressed = true;
+    if (!e.repeat) keys[e.code] = true;
+    refreshInput();
+  });
+  window.addEventListener("keyup", function(e){
+    keys[e.code] = false; refreshInput();
+  });
+  window.addEventListener("blur", function(){
+    keys = {}; clearTouch();
+    if (started && state.status === "playing") togglePause();
+  });
+
+  /* ---------- input sentuh: biasa / satu tangan ---------- */
+  var touchLeft = false, touchRight = false, touchJump = false;
+  var touchMagicHeld = false, touchBurstHeld = false;
+  var touchButtons = Array.prototype.slice.call(document.querySelectorAll(".tbtn[data-action]"));
+  var activePointers = {};
+
+  function isOneHand(){ return controlMode !== "normal"; }
+  function recomputeTouch(){
+    touchLeft = touchRight = touchJump = false;
+    var magicHeld = false, burstHeld = false;
+    Object.keys(activePointers).forEach(function(id){
+      var rec = activePointers[id];
+      if (rec.action === "left") touchLeft = true;
+      if (rec.action === "right") touchRight = true;
+      if (rec.action === "jump" || rec.swipeJump) touchJump = true;
+      if (rec.action === "magic") magicHeld = true;
+      if (rec.action === "burst") burstHeld = true;
+      /* Satu jempol: saat menggeser ke Lompat, arah terakhir tetap ditahan
+         supaya karakter bisa lompat sambil terus berlari. */
+      if (isOneHand() && (rec.action === "jump" || rec.swipeJump ||
+                          rec.action === "magic" || rec.action === "burst")){
+        if (rec.lastDir === "left") touchLeft = true;
+        if (rec.lastDir === "right") touchRight = true;
+      }
+    });
+    touchButtons.forEach(function(el){
+      var action = el.getAttribute("data-action");
+      el.classList.toggle("on",
+        (action === "left" && touchLeft) ||
+        (action === "right" && touchRight) ||
+        (action === "jump" && touchJump) ||
+        (action === "magic" && magicHeld) ||
+        (action === "burst" && burstHeld));
+    });
+    /* Sihir dipicu sekali per tekanan (termasuk geser jempol ke tombolnya). */
+    if (magicHeld && !touchMagicHeld) input.magicPressed = true;
+    if (burstHeld && !touchBurstHeld) input.burstPressed = true;
+    touchMagicHeld = magicHeld;
+    touchBurstHeld = burstHeld;
+    refreshInput();
+  }
+  function clearTouch(){
+    activePointers = {};
+    recomputeTouch();
+  }
+  function actionAtPoint(x, y){
+    for (var i = 0; i < touchButtons.length; i++){
+      if (touchButtons[i].hidden) continue;
+      var r = touchButtons[i].getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom){
+        return touchButtons[i].getAttribute("data-action");
+      }
+    }
+    return null;
+  }
+  function bindTouch(el){
+    var action = el.getAttribute("data-action");
+    el.addEventListener("pointerdown", function(e){
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      activePointers[e.pointerId] = {
+        action:action,
+        lastDir:(action === "left" || action === "right") ? action : null,
+        startX:e.clientX, startY:e.clientY, swipeJump:false
+      };
+      recomputeTouch();
+    });
+    el.addEventListener("pointermove", function(e){
+      var rec = activePointers[e.pointerId];
+      if (!rec || !isOneHand()) return;
+      e.preventDefault();
+      var dy = e.clientY - rec.startY;
+      if (dy < -38) rec.swipeJump = true;
+      else if (dy > -18) rec.swipeJump = false;
+      var hovered = actionAtPoint(e.clientX, e.clientY);
+      if (hovered){
+        rec.action = hovered;
+        if (hovered === "left" || hovered === "right") rec.lastDir = hovered;
+      }
+      recomputeTouch();
+    });
+    function off(e){
+      e.preventDefault();
+      delete activePointers[e.pointerId];
+      recomputeTouch();
+    }
+    el.addEventListener("pointerup", off);
+    el.addEventListener("pointercancel", off);
+    el.addEventListener("lostpointercapture", function(e){
+      if (activePointers[e.pointerId]){
+        delete activePointers[e.pointerId];
+        recomputeTouch();
+      }
+    });
+    el.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+  }
+  touchButtons.forEach(bindTouch);
+
+  function setControlMode(mode){
+    if (!CONTROL_LABELS[mode]) mode = "normal";
+    controlMode = mode;
+    document.body.classList.toggle("one-hand", isOneHand());
+    document.body.classList.toggle("one-hand-right", mode === "one-right");
+    document.body.classList.toggle("one-hand-left", mode === "one-left");
+    controlButtons.forEach(function(btn){
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-control") === mode ? "true" : "false");
+    });
+    controlHint.textContent = CONTROL_HINTS[mode];
+    btnControl.title = "Kontrol: " + CONTROL_LABELS[mode];
+    btnControl.setAttribute("aria-label", "Kontrol sentuh: " + CONTROL_LABELS[mode] + ". Tekan untuk mengganti.");
+    clearTouch();
+  }
+  controlButtons.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      setControlMode(btn.getAttribute("data-control"));
+    });
+  });
+  btnControl.addEventListener("click", function(){
+    var order = ["normal", "one-right", "one-left"];
+    setControlMode(order[(order.indexOf(controlMode) + 1) % order.length]);
+  });
+  setControlMode("normal");
+
+  /* ---------- HUD ---------- */
+  var lastHud = "";
+  function syncHud(){
+    var mana = Math.floor(state.mana);
+    var cd = state.level >= 5 && state.burstCooldown > 0
+      ? Math.ceil(state.burstCooldown) : 0;
+    var key = [state.name, state.level, state.levelCoins, state.coins, state.score,
+               state.lives, Math.ceil(state.timeLeft), mana,
+               state.magicCooldown > 0 ? 1 : 0, cd, state.shieldCharges].join("|");
+    if (key === lastHud) return;
+    lastHud = key;
+    hudName.textContent = state.name;
+    hudLevel.textContent = "Level " + state.level + "/5 · " + state.levelTitle;
+    hudCoins.textContent = state.levelCoins + "/" + state.crystals.length;
+    hudCoins.parentNode.title = "Kristal level ini (total " + state.coins + ")";
+    hudScore.textContent = state.score;
+    hudLives.textContent = "♥".repeat(Math.max(0, state.lives)) +
+      "♡".repeat(Math.max(0, START_LIVES - state.lives));
+    hudLives.style.color = state.lives <= 1 ? "#ff9db0" : "#ffd97a";
+    hudTime.textContent = Math.ceil(state.timeLeft);
+    hudTime.parentNode.style.color = state.timeLeft <= 15 ? "#ff9db0" : "";
+    hudMana.textContent = mana;
+    manaFill.style.width = mana + "%";
+    manaFill.className = "manaFill" + (mana < MAGIC.shootCost ? " low" : "");
+    /* Tombol Sihir menunjukkan biaya mana / jeda secara jelas. */
+    var cost = state.level === 2 ? MAGIC.shieldCost : MAGIC.shootCost;
+    var cooling = state.magicCooldown > 0;
+    tMagic.textContent = cooling ? "✦ …" : "✦ Sihir " + cost;
+    tMagic.classList.toggle("cooling", cooling || mana < cost);
+    tMagic.classList.toggle("ready", !cooling && mana >= cost);
+    tMagic.setAttribute("aria-label", state.level === 2
+      ? "Perisai Cahaya, mana " + cost
+      : "Tembakkan sihir tongkat, mana " + cost);
+    tBurst.textContent = cd > 0 ? cd : "★";
+    tBurst.classList.toggle("cooling", cd > 0 || mana < MAGIC.burstCost);
+    tBurst.classList.toggle("ready", cd <= 0 && mana >= MAGIC.burstCost);
+    tBurst.setAttribute("aria-label", "Ledakan Bintang, mana " + MAGIC.burstCost +
+      (cd > 0 ? ", jeda " + cd + " detik" : ""));
+  }
+
+  /* ---------- partikel kecil (kristal/injak) ---------- */
+  function burst(x, y, color, n){
+    if (reduced) n = Math.min(n, 4);
+    for (var i = 0; i < n && particles.length < 90; i++){
+      var a = Math.random()*Math.PI*2, sp = 60 + Math.random()*170;
+      particles.push({x:x, y:y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 90,
+                      life:0.55, max:0.55, color:color, r:2 + Math.random()*2.6});
+    }
+  }
+  function handleEvents(events){
+    for (var i = 0; i < events.length; i++){
+      var ev = events[i], p = state.player;
+      var pcx = p.x + p.w/2, pcy = p.y - p.h/2;
+      if (ev === "coin"){ burst(pcx, pcy, "#ffd24d", 14); magicChime(880); }
+      else if (ev === "stomp"){ burst(pcx, p.y, "#c9a7ff", 16); magicChime(659.25); }
+      else if (ev === "hurt" || ev === "fall") burst(pcx, pcy, "#ff9db0", 10);
+      else if (ev === "land") burst(pcx, p.y, "rgba(190,220,255,.8)", 5);
+      else if (ev === "win") burst(state.flag.x, state.flag.y - 120, "#ffd97a", 26);
+      else if (ev === "jump") burst(pcx, p.y - 4, "#b8f3ff", 8);
+      else if (ev === "doubleJump"){ burst(pcx, p.y - 6, "#a8ecd8", 16); magicChime(783.99); }
+      else if (ev === "shoot"){
+        burst(pcx + p.face*30, p.y - 40, "#a8ecd8", 8); magicChime(1174.66);
+      }
+      else if (ev === "projectileHit" || ev === "hitEnemy") magicChime(987.77);
+      else if (ev === "killEnemy"){ burst(pcx + p.face*90, pcy, "#c9a7ff", 18); magicChime(659.25); }
+      else if (ev === "shield"){ burst(pcx, pcy, "#a8ecd8", 18); magicChime(1046.5);
+        showToast("🛡 <b>Perisai Cahaya aktif</b> — menahan satu serangan.", 2200); }
+      else if (ev === "shieldBlock"){ burst(pcx, pcy, "#a8ecd8", 22); magicChime(880);
+        showToast("🛡 Perisai menahan serangan!", 2000); }
+      else if (ev === "shieldReady") showToast("🛡 Perisai Cahaya siap lagi.", 1800);
+      else if (ev === "shieldActive") showToast("🛡 Perisai masih aktif.", 1600);
+      else if (ev === "burst"){ burst(pcx, pcy, "#ffd24d", 34); magicChime(523.25);
+        showToast("★ <b>Ledakan Bintang!</b>", 1800); }
+      else if (ev === "bossHit") magicChime(392);
+      else if (ev === "bossCharge") showToast("⚠ Bos Penjaga menyerbu! Lompat atau menyingkir!", 2000);
+      else if (ev === "bossDown"){
+        burst(state.flag.x - 160, state.flag.y - 70, "#ffd24d", 36); magicChime(783.99);
+        showToast("🎉 <b>Bos kalah!</b> Gerbang kastel terbuka — capai benderanya!", 4200);
+      }
+      else if (ev === "flagLocked")
+        showToast("🔒 Gerbang terkunci sihir bos. Kalahkan Bos Penjaga dulu!", 2600);
+      else if (ev === "manaEmpty")
+        showToast("✦ Mana belum cukup — tunggu sebentar, mana terisi sendiri.", 2000);
+      else if (ev === "magicLocked")
+        showToast(state.level < 2
+          ? "✦ Sihir terbuka di Level 2 (Perisai Cahaya)."
+          : "★ Ledakan Bintang terbuka di Level 5.", 2200);
+      if (ev === "win" || ev === "lose") setTimeout(showEnd, 650);
+    }
+  }
+
+  /* ============================================================
+     Menggambar — semua vektor halus (tanpa piksel kasar)
+     ============================================================ */
+  function rr(x, y, w, h, r){
+    r = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y, x+w, y+h, r); ctx.arcTo(x+w, y+h, x, y+h, r);
+    ctx.arcTo(x, y+h, x, y, r);     ctx.arcTo(x, y, x+w, y, r);
+    ctx.closePath();
+  }
+  function ellipse(x, y, rx, ry){
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI*2); ctx.fill();
+  }
+
+  function hash01(n){
+    var x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+  function zoneTint(camX){
+    /* Tint tipis khas tiap level agar latar berbeda tetapi area main jelas. */
+    return state.theme.tint;
+  }
+  function drawSky(now, camX){
+    var sky = state.theme.sky;
+    var g = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+    g.addColorStop(0, sky[0]);
+    g.addColorStop(0.38, sky[1]);
+    g.addColorStop(0.66, sky[2]);
+    g.addColorStop(0.84, sky[3]);
+    g.addColorStop(1, sky[4]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    /* cahaya senja rendah di cakrawala, jauh di belakang platform */
+    var horizon = ctx.createRadialGradient(VIEW_W*0.72, 455, 20, VIEW_W*0.72, 455, 560);
+    horizon.addColorStop(0, "rgba(255,190,130,.30)");
+    horizon.addColorStop(0.55, "rgba(230,140,160,.12)");
+    horizon.addColorStop(1, "rgba(230,140,160,0)");
+    ctx.fillStyle = horizon; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    /* bintang hanya di langit atas, redup agar tidak menyaingi kristal */
+    for (var i = 0; i < stars.length; i++){
+      var s = stars[i];
+      var tw = reduced ? 0.7 : 0.55 + 0.45*Math.sin(now*0.0016 + s.ph);
+      ctx.globalAlpha = (0.22 + 0.42*tw) * (1 - s.y/320);
+      ctx.fillStyle = "#eaf3ff";
+      ellipse(s.x % VIEW_W, s.y, s.r, s.r);
+    }
+    ctx.globalAlpha = 1;
+    /* bulan + halo lembut */
+    var mx = VIEW_W - 108 - camX*0.018, my = 88;
+    var halo = ctx.createRadialGradient(mx, my, 10, mx, my, 105);
+    halo.addColorStop(0, "rgba(255,244,200,.42)"); halo.addColorStop(1, "rgba(255,244,200,0)");
+    ctx.fillStyle = halo; ellipse(mx, my, 105, 105);
+    ctx.fillStyle = "#fdf3cf"; ellipse(mx, my, 32, 32);
+    ctx.fillStyle = "rgba(232,214,160,.65)";
+    ellipse(mx-11, my-6, 7, 7); ellipse(mx+9, my+12, 5, 5); ellipse(mx+14, my-13, 4, 4);
+  }
+  function drawClouds(now, camX){
+    var drift = reduced ? 0 : now * 0.006;
+    for (var i = 0; i < 9; i++){
+      var span = VIEW_W + 420;
+      var x = ((i*263 + hash01(i+3)*130 - camX*0.055 + drift*(0.6+hash01(i)*0.7)) % span + span) % span - 210;
+      var y = 52 + hash01(i+20)*150;
+      var s = 0.75 + hash01(i+40)*0.9;
+      ctx.fillStyle = i % 3 === 0 ? "rgba(255,205,190,.20)" : "rgba(205,215,255,.18)";
+      ellipse(x, y, 72*s, 20*s);
+      ellipse(x - 42*s, y + 7*s, 46*s, 15*s);
+      ellipse(x + 44*s, y + 8*s, 50*s, 16*s);
+      ellipse(x + 4*s, y - 13*s, 42*s, 18*s);
+      ctx.fillStyle = "rgba(255,240,230,.10)";
+      ellipse(x - 8*s, y - 8*s, 48*s, 13*s);
+    }
+  }
+  function drawMountains(camX){
+    var layers = [
+      {par:0.075, base:438, amp:150, color:"rgba(58,66,118,.58)", seed:11},
+      {par:0.14,  base:462, amp:118, color:"rgba(43,62,96,.66)", seed:47}
+    ];
+    layers.forEach(function(layer){
+      ctx.fillStyle = layer.color;
+      ctx.beginPath();
+      ctx.moveTo(-30, layer.base);
+      for (var x = -30; x <= VIEW_W + 30; x += 42){
+        var wx = x + camX*layer.par;
+        var peak = Math.abs(Math.sin(wx*0.006 + layer.seed)) * layer.amp
+                 + Math.sin(wx*0.017 + layer.seed*2) * 22;
+        ctx.lineTo(x, layer.base - 44 - peak);
+      }
+      ctx.lineTo(VIEW_W + 30, layer.base);
+      ctx.closePath(); ctx.fill();
+      /* garis cahaya tipis di punggung gunung */
+      ctx.strokeStyle = "rgba(255,205,180,.16)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (var x2 = -30; x2 <= VIEW_W + 30; x2 += 42){
+        var wx2 = x2 + camX*layer.par;
+        var peak2 = Math.abs(Math.sin(wx2*0.006 + layer.seed)) * layer.amp
+                  + Math.sin(wx2*0.017 + layer.seed*2) * 22;
+        if (x2 === -30) ctx.moveTo(x2, layer.base - 44 - peak2);
+        else ctx.lineTo(x2, layer.base - 44 - peak2);
+      }
+      ctx.stroke();
+    });
+  }
+
+  function drawCastle(camX){
+    /* Kastel adalah tujuan jauh: makin dekat saat pemain maju ke ujung level. */
+    var x = 1180 - camX * 0.30, base = 462;
+    if (x < -420 || x > VIEW_W + 80) return;
+    ctx.fillStyle = "rgba(48,54,104,.62)";
+    function tower(tx, w, h){
+      ctx.fillRect(tx, base - h, w, h);
+      ctx.beginPath();
+      ctx.moveTo(tx - 6, base - h); ctx.lineTo(tx + w/2, base - h - 44);
+      ctx.lineTo(tx + w + 6, base - h); ctx.closePath(); ctx.fill();
+    }
+    tower(x, 54, 190); tower(x + 120, 64, 240); tower(x + 250, 50, 168);
+    ctx.fillRect(x + 40, base - 130, 230, 130);
+    /* jendela menyala */
+    ctx.fillStyle = "rgba(255,214,120,.72)";
+    var wins = [[22,150],[140,205],[152,160],[272,128],[95,95],[205,95],[150,70]];
+    for (var i = 0; i < wins.length; i++) rr(x + wins[i][0], base - wins[i][1], 9, 14, 4), ctx.fill();
+    /* bendera kecil di menara tengah */
+    ctx.strokeStyle = "rgba(20,28,64,.9)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x + 152, base - 284); ctx.lineTo(x + 152, base - 312); ctx.stroke();
+    ctx.fillStyle = "#7ef0c8";
+    ctx.beginPath(); ctx.moveTo(x + 152, base - 312);
+    ctx.lineTo(x + 176, base - 305); ctx.lineTo(x + 152, base - 298);
+    ctx.closePath(); ctx.fill();
+  }
+
+  function drawLandmarks(camX, now){
+    var par = 0.30;
+    function sx(worldX){ return worldX - camX*par; }
+    /* Pulau melayang dengan air terjun cahaya (awal level) */
+    var ix = sx(760);
+    if (ix > -260 && ix < VIEW_W + 120){
+      ctx.fillStyle = "rgba(54,76,112,.58)";
+      ctx.beginPath();
+      ctx.moveTo(ix - 92, 218); ctx.quadraticCurveTo(ix, 196, ix + 96, 218);
+      ctx.quadraticCurveTo(ix + 42, 252, ix, 292);
+      ctx.quadraticCurveTo(ix - 46, 250, ix - 92, 218);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(74,132,104,.62)";
+      ellipse(ix, 214, 96, 20);
+      ctx.fillStyle = "rgba(150,225,255,.20)";
+      rr(ix - 7, 232, 14, 104, 7); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.16)";
+      rr(ix - 2, 232, 4, 96, 2); ctx.fill();
+      ctx.fillStyle = "rgba(46,92,78,.66)";
+      ellipse(ix - 38, 188, 34, 28); ellipse(ix + 34, 194, 28, 23);
+    }
+    /* Gerbang reruntuhan + kristal raksasa redup (tengah level) */
+    var gx = sx(2050);
+    if (gx > -280 && gx < VIEW_W + 160){
+      ctx.fillStyle = "rgba(72,64,112,.55)";
+      rr(gx - 118, 292, 34, 170, 8); ctx.fill();
+      rr(gx + 84, 292, 34, 170, 8); ctx.fill();
+      rr(gx - 132, 262, 264, 36, 12); ctx.fill();
+      ctx.fillStyle = "rgba(255,220,170,.18)";
+      rr(gx - 132, 262, 264, 7, 4); ctx.fill();
+      var pulse = reduced ? 0.5 : 0.5 + 0.5*Math.sin(now*0.0016);
+      var glow = ctx.createRadialGradient(gx, 354, 4, gx, 354, 86);
+      glow.addColorStop(0, "rgba(150,220,255," + (0.16 + pulse*0.08) + ")");
+      glow.addColorStop(1, "rgba(150,220,255,0)");
+      ctx.fillStyle = glow; ellipse(gx, 354, 86, 86);
+      ctx.fillStyle = "rgba(126,190,230,.42)";
+      ctx.beginPath();
+      ctx.moveTo(gx, 292); ctx.lineTo(gx + 24, 340); ctx.lineTo(gx + 12, 414);
+      ctx.lineTo(gx, 428); ctx.lineTo(gx - 12, 414); ctx.lineTo(gx - 24, 340);
+      ctx.closePath(); ctx.fill();
+    }
+    /* Pohon raksasa berongga cahaya (menjelang kastel) */
+    var tx = sx(3150);
+    if (tx > -300 && tx < VIEW_W + 180){
+      ctx.fillStyle = "rgba(44,62,78,.62)";
+      ctx.beginPath();
+      ctx.moveTo(tx - 34, 462);
+      ctx.quadraticCurveTo(tx - 18, 330, tx - 6, 246);
+      ctx.quadraticCurveTo(tx + 18, 330, tx + 38, 462);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(44,62,78,.62)"; ctx.lineWidth = 15; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(tx, 286); ctx.quadraticCurveTo(tx - 74, 246, tx - 118, 196); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tx + 4, 270); ctx.quadraticCurveTo(tx + 78, 232, tx + 126, 184); ctx.stroke();
+      ctx.fillStyle = "rgba(52,112,92,.58)";
+      ellipse(tx, 176, 118, 62); ellipse(tx - 88, 214, 72, 42); ellipse(tx + 92, 210, 76, 44);
+      ctx.fillStyle = "rgba(255,214,130,.42)";
+      ellipse(tx, 392, 15, 24);
+      ctx.fillStyle = "rgba(255,240,190,.55)";
+      ellipse(tx, 392, 7, 14);
+    }
+  }
+  function drawMist(now, camX, front){
+    var par = front ? 0.52 : 0.34;
+    var drift = reduced ? 0 : now * (front ? 0.010 : 0.006);
+    for (var i = 0; i < 7; i++){
+      var span = VIEW_W + 520;
+      var x = ((i*331 + hash01(i+80)*160 - camX*par + drift*(0.7+hash01(i+90))) % span + span) % span - 260;
+      var y = (front ? 408 : 356) + hash01(i+100)*58;
+      ctx.fillStyle = front ? "rgba(205,225,255,.075)" : "rgba(205,225,255,.11)";
+      ellipse(x, y, 190 + hash01(i+110)*130, front ? 24 : 32);
+      ellipse(x + 90, y + 10, 150, 20);
+    }
+  }
+  function drawTreeLayer(camX, far, now){
+    for (var i = 0; i < trees.length; i++){
+      var tr = trees[i];
+      if (tr.far !== far) continue;
+      var par = far ? 0.35 : 0.62;
+      var x = tr.x - camX * par;
+      x = ((x % (WORLD_W*par + 400)) + WORLD_W*par + 400) % (WORLD_W*par + 400) - 200;
+      if (x < -140 || x > VIEW_W + 140) continue;
+      var sway = reduced ? 0 : Math.sin(now*0.0007 + tr.x*0.05) * 2.2;
+      var h = (far ? 150 : 205) * tr.s, base = 470;
+      var kind = i % 3; /* 0 tajuk bulat, 1 pinus fantasy, 2 pohon bengkok */
+      ctx.fillStyle = far ? "rgba(34,58,78,.62)" : "rgba(24,62,58,.78)";
+      /* batang melengkung, kontras sengaja di bawah platform/karakter */
+      ctx.beginPath();
+      ctx.moveTo(x - 7*tr.s, base);
+      ctx.quadraticCurveTo(x - 3*tr.s + (kind===2 ? 16*tr.s : 0), base - h*0.55, x + sway + (kind===2 ? 10*tr.s : 0), base - h*0.72);
+      ctx.quadraticCurveTo(x + 4*tr.s + (kind===2 ? 18*tr.s : 0), base - h*0.55, x + 8*tr.s, base);
+      ctx.closePath(); ctx.fill();
+      var topY = base - h*0.72;
+      if (kind === 1){
+        ctx.fillStyle = far ? "rgba(38,82,92,.68)" : "rgba(30,92,82,.80)";
+        for (var tier = 0; tier < 3; tier++){
+          var tw = (58 - tier*13) * tr.s, ty = topY + 18*tr.s - tier*h*0.20;
+          ctx.beginPath();
+          ctx.moveTo(x + sway - tw, ty);
+          ctx.quadraticCurveTo(x + sway, ty - h*0.30, x + sway + tw, ty);
+          ctx.quadraticCurveTo(x + sway, ty + 12*tr.s, x + sway - tw, ty);
+          ctx.closePath(); ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = far ? "rgba(38,84,88,.66)" : "rgba(30,94,80,.80)";
+        ellipse(x + sway + (kind===2 ? 12*tr.s : 0), topY - h*0.16, 52*tr.s, 40*tr.s);
+        ellipse(x - 34*tr.s + sway, topY - h*0.02, 36*tr.s, 28*tr.s);
+        ellipse(x + 34*tr.s + sway + (kind===2 ? 12*tr.s : 0), topY - h*0.02, 36*tr.s, 28*tr.s);
+        ctx.fillStyle = far ? "rgba(82,138,128,.34)" : "rgba(76,150,116,.38)";
+        ellipse(x - 14*tr.s + sway, topY - h*0.24, 30*tr.s, 20*tr.s);
+      }
+      /* bintik cahaya jarang di tajuk, redup agar tidak seperti kristal koleksi */
+      if (i % 4 === 0){
+        ctx.fillStyle = "rgba(255,230,170,.34)";
+        ellipse(x - 18*tr.s + sway, topY - h*0.18, 2.4, 2.4);
+        ellipse(x + 22*tr.s + sway, topY - h*0.08, 2, 2);
+      }
+    }
+  }
+
+
+  function drawMeadow(camX, now){
+    /* Padang rumput jauh: bukit lembut, bunga kecil, dan reruntuhan
+       berlumut. Semua redup dan berada di belakang platform. */
+    var layers=[{par:.28,base:470,amp:42,color:"rgba(82,126,105,.48)"},{par:.46,base:478,amp:30,color:"rgba(57,104,82,.55)"}];
+    layers.forEach(function(L){
+      ctx.fillStyle=L.color;ctx.beginPath();ctx.moveTo(-20,VIEW_H);
+      for(var x=-20;x<=VIEW_W+20;x+=36){
+        var wx=x+camX*L.par;
+        ctx.lineTo(x,L.base-Math.abs(Math.sin(wx*.004+L.par*20))*L.amp-Math.sin(wx*.013)*8);
+      }
+      ctx.lineTo(VIEW_W+20,VIEW_H);ctx.closePath();ctx.fill();
+    });
+    /* reruntuhan batu berlumut di beberapa titik perjalanan */
+    [420,1500,2620].forEach(function(worldX,idx){
+      var x=worldX-camX*.42;if(x<-220||x>VIEW_W+220)return;
+      ctx.fillStyle="rgba(104,116,112,.58)";
+      rr(x-82,356,30,108,7);ctx.fill();rr(x+54,378,26,86,7);ctx.fill();
+      rr(x-96,338,190,24,9);ctx.fill();
+      ctx.fillStyle="rgba(86,145,104,.62)";
+      ellipse(x-68,350,30,10);ellipse(x+20,340,42,9);ellipse(x+68,382,24,8);
+      ctx.strokeStyle="rgba(58,72,70,.38)";ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(x-70,382);ctx.lineTo(x-58,420);ctx.moveTo(x+64,402);ctx.lineTo(x+58,438);ctx.stroke();
+      if(idx===1){ctx.fillStyle="rgba(150,220,255,.28)";ctx.beginPath();ctx.moveTo(x,374);ctx.lineTo(x+13,404);ctx.lineTo(x,434);ctx.lineTo(x-13,404);ctx.closePath();ctx.fill();}
+    });
+    /* bunga padang sangat kecil, tidak menyaingi kristal */
+    var cols=["rgba(255,214,170,.62)","rgba(244,178,205,.58)","rgba(196,220,255,.55)"];
+    for(var i=0;i<90;i++){
+      var wx=i*47+hash01(i+300)*28, x=wx-camX*.58;
+      x=((x%(WORLD_W*.58+240))+WORLD_W*.58+240)%(WORLD_W*.58+240)-120;
+      if(x<-10||x>VIEW_W+10)continue;
+      var y=438+hash01(i+400)*28, sway=reduced?0:Math.sin(now*.001+i)*1.2;
+      ctx.strokeStyle="rgba(62,126,86,.55)";ctx.lineWidth=1.4;
+      ctx.beginPath();ctx.moveTo(x,y+7);ctx.lineTo(x+sway,y);ctx.stroke();
+      ctx.fillStyle=cols[i%3];ellipse(x+sway,y,2.4,2.4);
+    }
+  }
+  function drawTown(camX){
+    /* Kota kecil di kaki kastel: atap dan jendela jauh, sangat redup. */
+    var x=1050-camX*.30;if(x<-520||x>VIEW_W+80)return;
+    for(var i=0;i<9;i++){
+      var hx=x+i*58, hh=42+hash01(i+500)*38;
+      ctx.fillStyle="rgba(54,62,98,.52)";ctx.fillRect(hx,462-hh,48,hh);
+      ctx.fillStyle="rgba(116,76,92,.58)";ctx.beginPath();ctx.moveTo(hx-5,462-hh);ctx.lineTo(hx+24,462-hh-24);ctx.lineTo(hx+53,462-hh);ctx.closePath();ctx.fill();
+      ctx.fillStyle="rgba(255,214,140,.58)";rr(hx+12,462-hh+18,7,9,2);ctx.fill();rr(hx+29,462-hh+28,7,9,2);ctx.fill();
+    }
+  }
+  function drawGround(camX){
+    for (var i = 0; i < PLATFORMS.length; i++){
+      var pl = PLATFORMS[i], x = pl.x - camX;
+      if (x + pl.w < -20 || x > VIEW_W + 20) continue;
+      if (pl.h > 30){
+        var g = ctx.createLinearGradient(0, pl.y, 0, VIEW_H);
+        g.addColorStop(0, state.theme.ground[0]);
+        g.addColorStop(0.16, state.theme.ground[1]);
+        g.addColorStop(1, state.theme.ground[2]);
+        ctx.fillStyle = g;
+        ctx.fillRect(x, pl.y, pl.w, VIEW_H - pl.y + 4);
+        /* garis tepi gelap + rim terang: platform selalu terbaca di atas latar */
+        ctx.fillStyle = "rgba(5,18,16,.55)";
+        ctx.fillRect(x, pl.y - 7, pl.w, 3);
+        /* rumput bercahaya di permukaan */
+        ctx.fillStyle = state.theme.grass;
+        rr(x - 2, pl.y - 5, pl.w + 4, 13, 6); ctx.fill();
+        ctx.fillStyle = state.theme.grassLight;
+        rr(x - 2, pl.y - 5, pl.w + 4, 5, 3); ctx.fill();
+        /* bunga dan rumput kecil di permukaan padang */
+        for (var fl = 18; fl < pl.w; fl += 74){
+          var fx = x + fl + ((pl.x + fl) % 23);
+          ctx.strokeStyle = "rgba(46,130,82,.85)"; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(fx, pl.y - 3); ctx.lineTo(fx + 2, pl.y - 13); ctx.stroke();
+          ctx.fillStyle = fl % 148 === 18 ? "#ffd6a5" : "#f4b2cd";
+          ellipse(fx + 2, pl.y - 15, 3, 3);
+          ctx.fillStyle = "rgba(255,255,255,.75)"; ellipse(fx + 2, pl.y - 15, 1.2, 1.2);
+        }
+        /* bintik tanah & batu */
+        ctx.fillStyle = "rgba(10,26,18,.35)";
+        for (var d = 0; d < pl.w; d += 64){
+          var bx = x + d + ((pl.x + d) % 37);
+          ellipse(bx, pl.y + 34 + ((d*7) % 40), 13, 6);
+        }
+      } else {
+        /* platform kayu melayang dengan lumut */
+        ctx.fillStyle = "rgba(5,18,16,.45)";
+        rr(x - 2, pl.y - 4, pl.w + 4, pl.h + 8, 11); ctx.fill();
+        ctx.fillStyle = "#6b4a2f";
+        rr(x, pl.y, pl.w, pl.h, 9); ctx.fill();
+        ctx.fillStyle = "#8a6238";
+        rr(x, pl.y, pl.w, 9, 5); ctx.fill();
+        ctx.fillStyle = state.theme.grass;
+        rr(x - 2, pl.y - 5, pl.w + 4, 10, 5); ctx.fill();
+        ctx.fillStyle = state.theme.grassLight;
+        rr(x - 2, pl.y - 5, pl.w + 4, 4, 2); ctx.fill();
+        ctx.strokeStyle = "rgba(60,38,20,.55)"; ctx.lineWidth = 2;
+        for (var v = 34; v < pl.w; v += 42){
+          ctx.beginPath(); ctx.moveTo(x + v, pl.y + 8); ctx.lineTo(x + v, pl.y + pl.h - 3); ctx.stroke();
+        }
+        /* sulur menjuntai */
+        ctx.strokeStyle = "rgba(70,170,110,.8)"; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x + 18, pl.y + pl.h);
+        ctx.quadraticCurveTo(x + 12, pl.y + pl.h + 16, x + 20, pl.y + pl.h + 26);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawShrooms(camX, now){
+    var caps = ["rgba(220,130,165,.72)", "rgba(125,190,220,.68)", "rgba(175,150,225,.70)"];
+    for (var i = 0; i < shrooms.length; i++){
+      var sh = shrooms[i], x = sh.x - camX;
+      if (x < -40 || x > VIEW_W + 40) continue;
+      /* hanya di atas tanah (bukan di jurang) */
+      var onGround = false;
+      for (var j = 0; j < PLATFORMS.length; j++){
+        var pl = PLATFORMS[j];
+        if (pl.h > 30 && sh.x > pl.x + 16 && sh.x < pl.x + pl.w - 16) onGround = true;
+      }
+      if (!onGround) continue;
+      var s = sh.s, base = 462;
+      var pulse = reduced ? 0.5 : 0.5 + 0.5*Math.sin(now*0.002 + sh.x);
+      var glow = ctx.createRadialGradient(x, base - 16*s, 2, x, base - 16*s, 34*s);
+      glow.addColorStop(0, "rgba(180,240,255," + (0.13 + pulse*0.09) + ")");
+      glow.addColorStop(1, "rgba(180,240,255,0)");
+      ctx.fillStyle = glow; ellipse(x, base - 16*s, 34*s, 26*s);
+      ctx.fillStyle = "rgba(235,225,205,.78)";
+      rr(x - 4*s, base - 15*s, 8*s, 15*s, 3*s); ctx.fill();
+      ctx.fillStyle = caps[sh.hue];
+      ctx.beginPath();
+      ctx.ellipse(x, base - 15*s, 15*s, 10*s, 0, Math.PI, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.55)";
+      ellipse(x - 6*s, base - 20*s, 2.6*s, 2*s);
+      ellipse(x + 5*s, base - 23*s, 2*s, 1.6*s);
+    }
+  }
+
+  function drawCrystals(camX, now){
+    for (var i = 0; i < state.crystals.length; i++){
+      var cr = state.crystals[i];
+      if (cr.taken) continue;
+      var x = cr.x - camX;
+      if (x < -40 || x > VIEW_W + 40) continue;
+      var bob = reduced ? 0 : Math.sin(now*0.003 + cr.x*0.06) * 4;
+      var y = cr.y + bob;
+      /* Kristal koleksi: kuning keemasan bercahaya (bukan hijau),
+         glow emas lebar + tepi gelap tipis agar jelas di latar apa pun. */
+      var pulse = reduced ? 0.75 : 0.65 + 0.35*Math.sin(now*0.004 + cr.x*0.08);
+      var glow = ctx.createRadialGradient(x, y, 2, x, y, 34);
+      glow.addColorStop(0, "rgba(255,205,80," + (0.62*pulse) + ")");
+      glow.addColorStop(0.55, "rgba(255,175,45," + (0.28*pulse) + ")");
+      glow.addColorStop(1, "rgba(255,175,45,0)");
+      ctx.fillStyle = glow; ellipse(x, y, 34, 34);
+      ctx.save(); ctx.translate(x, y);
+      ctx.rotate(reduced ? 0 : Math.sin(now*0.002 + cr.x) * 0.14);
+      var g = ctx.createLinearGradient(0, -18, 0, 18);
+      g.addColorStop(0, "#fff7c4"); g.addColorStop(0.42, "#ffd24d");
+      g.addColorStop(0.78, "#f5a623"); g.addColorStop(1, "#d97f10");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, -18); ctx.lineTo(11, -4); ctx.lineTo(6.5, 15);
+      ctx.lineTo(0, 19); ctx.lineTo(-6.5, 15); ctx.lineTo(-11, -4);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(146,90,0,.60)"; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = "rgba(255,251,220,.95)";
+      ctx.beginPath();
+      ctx.moveTo(0, -18); ctx.lineTo(5.5, -5); ctx.lineTo(0, 3); ctx.lineTo(-5.5, -5);
+      ctx.closePath(); ctx.fill();
+      /* kilau bintang emas empat sudut di sisi kristal */
+      var tw = reduced ? 0.8 : 0.55 + 0.45*Math.sin(now*0.005 + cr.x);
+      ctx.globalAlpha = tw;
+      ctx.fillStyle = "#ffeeb0";
+      ctx.beginPath();
+      ctx.moveTo(13, -16); ctx.lineTo(15, -10); ctx.lineTo(21, -8);
+      ctx.lineTo(15, -6); ctx.lineTo(13, 0); ctx.lineTo(11, -6);
+      ctx.lineTo(5, -8); ctx.lineTo(11, -10);
+      ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+  }
+
+  function drawFlag(camX, now){
+    var x = state.flag.x - camX, base = state.flag.y;
+    if (state.level === 5 && !state.bossDefeated){
+      /* Penghalang kristal ungu mengunci gerbang sampai bos kalah. */
+      var bx = x - 78;
+      if (bx > -80 && bx < VIEW_W + 80){
+        var pulseB = reduced ? 0.5 : 0.5 + 0.5*Math.sin(now*0.004);
+        ctx.fillStyle = "rgba(150,110,255," + (0.20 + pulseB*0.12) + ")";
+        rr(bx - 13, base - 196, 26, 196, 12); ctx.fill();
+        ctx.strokeStyle = "rgba(201,167,255,.85)"; ctx.lineWidth = 2.5;
+        rr(bx - 13, base - 196, 26, 196, 12); ctx.stroke();
+        ctx.fillStyle = "#e6d9ff";
+        ctx.font = "900 24px system-ui,sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("🔒", bx, base - 112);
+      }
+    }
+    if (x < -120 || x > VIEW_W + 120) return;
+    /* alas batu + tiang */
+    ctx.fillStyle = "#54617f"; rr(x - 26, base - 14, 52, 14, 5); ctx.fill();
+    ctx.fillStyle = "#7c8cab"; rr(x - 26, base - 14, 52, 5, 3); ctx.fill();
+    ctx.strokeStyle = "#e8eefc"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x, base - 10); ctx.lineTo(x, base - 158); ctx.stroke();
+    ctx.fillStyle = "#ffd97a"; ellipse(x, base - 163, 7, 7);
+    /* bendera berkibar */
+    var wave = reduced ? 0 : Math.sin(now*0.006) * 5;
+    var g = ctx.createLinearGradient(x, base - 158, x + 74, base - 118);
+    g.addColorStop(0, "#37d99a"); g.addColorStop(1, "#1d9e78");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x + 2, base - 158);
+    ctx.quadraticCurveTo(x + 38, base - 162 + wave, x + 74, base - 150 + wave*1.4);
+    ctx.quadraticCurveTo(x + 38, base - 132 + wave, x + 2, base - 122);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffe9a8";
+    ctx.shadowColor = "rgba(255,190,60,.9)"; ctx.shadowBlur = 8;
+    ctx.font = "900 19px system-ui,sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("◆", x + 30, base - 141 + wave*0.7);
+    ctx.shadowBlur = 0;
+    /* cahaya tujuan */
+    var glow = ctx.createRadialGradient(x + 20, base - 90, 6, x + 20, base - 90, 120);
+    glow.addColorStop(0, "rgba(126,240,200,.30)"); glow.addColorStop(1, "rgba(126,240,200,0)");
+    ctx.fillStyle = glow; ellipse(x + 20, base - 90, 120, 120);
+  }
+
+  function drawEnemy(en, camX, now){
+    if (!en.alive && en.squash <= 0) return;
+    var x = en.x - camX;
+    if (x < -80 || x > VIEW_W + 80) return;
+    var base = en.y;
+    /* bayangan lembut */
+    ctx.fillStyle = "rgba(6,16,20,.35)";
+    ellipse(x, base + 4, 24, 6);
+    var squashK = en.alive ? 1 + Math.sin(now*0.008 + en.x*0.05)*0.05 : 0.32;
+    var w = en.w * (en.alive ? 1 : 1.35), h = en.h * squashK;
+    var bob = en.alive && !reduced ? Math.abs(Math.sin(now*0.008 + en.x*0.05)) * 3 : 0;
+    /* sayap kelelawar / roh angin */
+    if (en.alive && (en.kind === "bat" || en.kind === "wraith")){
+      var flap = reduced ? 0.2 : Math.sin(now*0.02 + en.phase) * 0.55;
+      ctx.fillStyle = en.kind === "wraith" ? "rgba(168,236,216,.55)" : "rgba(120,90,190,.65)";
+      [-1, 1].forEach(function(side){
+        ctx.save();
+        ctx.translate(x + side*w*0.34, base - h*0.72 - bob);
+        ctx.rotate(side * (0.5 + flap*0.5));
+        ellipse(side*17, 0, 19, 7.5);
+        ctx.restore();
+      });
+    }
+    /* badan bayangan; warna berbeda tiap jenis musuh */
+    var bodyCols = {shadow:["#8a6fd6","#4b3486"], bat:["#6b5aa8","#382a63"],
+      chaser:["#a84a6b","#5c2440"], spitter:["#4a8a7d","#24524a"],
+      armored:["#7d84a8","#454a6b"], wraith:["#7dc8c0","#386b72"],
+      boss:["#96506b","#47204a"]};
+    var cols = bodyCols[en.kind] || bodyCols.shadow;
+    var g = ctx.createLinearGradient(0, base - h - bob, 0, base - bob);
+    if (en.flash > 0){ g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#ffe9a8"); }
+    else { g.addColorStop(0, cols[0]); g.addColorStop(1, cols[1]); }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(x, base - h/2 - bob, w/2, h/2, 0, 0, Math.PI*2);
+    ctx.fill();
+    /* tanduk kecil (lebih besar untuk pengejar & bos) */
+    ctx.fillStyle = en.kind === "boss" ? "#ffd24d" : "#c9a7ff";
+    ctx.beginPath();
+    ctx.moveTo(x - 13, base - h + 4 - bob); ctx.lineTo(x - 18, base - h - 9 - bob);
+    ctx.lineTo(x - 4, base - h - 2 - bob); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + 13, base - h + 4 - bob); ctx.lineTo(x + 18, base - h - 9 - bob);
+    ctx.lineTo(x + 4, base - h - 2 - bob); ctx.closePath(); ctx.fill();
+    if (en.alive){
+      /* mata mengikuti arah jalan */
+      var look = en.dir * 3;
+      ctx.fillStyle = "#fff";
+      ellipse(x - 9 + look, base - h*0.58 - bob, 6.5, 7.5);
+      ellipse(x + 9 + look, base - h*0.58 - bob, 6.5, 7.5);
+      ctx.fillStyle = "#241640";
+      ellipse(x - 9 + look*1.6, base - h*0.56 - bob, 3.2, 4);
+      ellipse(x + 9 + look*1.6, base - h*0.56 - bob, 3.2, 4);
+      ctx.fillStyle = "#fff";
+      ellipse(x - 10 + look*1.6, base - h*0.62 - bob, 1.3, 1.3);
+      ellipse(x + 8 + look*1.6, base - h*0.62 - bob, 1.3, 1.3);
+      /* mulut kecil + pipi */
+      ctx.strokeStyle = "#2c1c52"; ctx.lineWidth = 2.4; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(x + look, base - h*0.34 - bob, 5, 0.15*Math.PI, 0.85*Math.PI);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,150,190,.45)";
+      ellipse(x - 16, base - h*0.4 - bob, 4.5, 3);
+      ellipse(x + 16, base - h*0.4 - bob, 4.5, 3);
+      if (en.kind === "spitter"){
+        /* mulut kristal peludah bola bayangan */
+        ctx.fillStyle = "#a8ecd8";
+        ctx.beginPath();
+        ctx.moveTo(x + look*2, base - h*0.30 - bob);
+        ctx.lineTo(x + look*2 + 7, base - h*0.20 - bob);
+        ctx.lineTo(x + look*2 - 7, base - h*0.20 - bob);
+        ctx.closePath(); ctx.fill();
+      }
+      if (en.kind === "armored" || en.kind === "boss"){
+        /* helm baja; bos memakai mahkota kristal emas */
+        ctx.fillStyle = en.kind === "boss" ? "#ffd24d" : "#aeb8d4";
+        ctx.beginPath();
+        ctx.ellipse(x, base - h*0.86 - bob, w*0.42, h*0.24, 0, Math.PI, 0);
+        ctx.closePath(); ctx.fill();
+        if (en.kind === "boss"){
+          [-0.28, 0, 0.28].forEach(function(off){
+            ctx.beginPath();
+            ctx.moveTo(x + off*w - 7, base - h*0.98 - bob);
+            ctx.lineTo(x + off*w, base - h*1.22 - bob);
+            ctx.lineTo(x + off*w + 7, base - h*0.98 - bob);
+            ctx.closePath(); ctx.fill();
+          });
+          ctx.fillStyle = "#ff9ecb";
+          ellipse(x, base - h*0.94 - bob, 6, 6);
+        }
+      }
+      if (en.kind === "chaser"){
+        ctx.fillStyle = "#ff5a6b";
+        ellipse(x - 9 + look*1.6, base - h*0.56 - bob, 2.2, 2.8);
+        ellipse(x + 9 + look*1.6, base - h*0.56 - bob, 2.2, 2.8);
+      }
+      /* kaki mungil bergantian */
+      ctx.fillStyle = "#3a2766";
+      var step = reduced ? 0 : Math.sin(now*0.014 + en.x*0.08) * 5;
+      ellipse(x - 11 + step, base - 2, 8, 4.5);
+      ellipse(x + 11 - step, base - 2, 8, 4.5);
+    }
+    if (en.alive && en.maxHp > 1){
+      var bw = en.kind === "boss" ? 96 : 46;
+      ctx.fillStyle = "rgba(8,12,34,.72)";
+      rr(x - bw/2, base - h - (en.kind === "boss" ? 34 : 20) - bob, bw, 8, 4); ctx.fill();
+      ctx.fillStyle = en.kind === "boss" ? "#ff9db0" : "#ffd24d";
+      rr(x - bw/2 + 1.5, base - h - (en.kind === "boss" ? 34 : 20) - bob + 1.5,
+         Math.max(0, (bw - 3) * en.hp / en.maxHp), 5, 2.5); ctx.fill();
+    }
+  }
+
+  function drawMagicFx(camX, now, afterPlayer){
+    var p = state.player;
+    var cx = p.x + p.w/2 - camX, cy = p.y - p.h/2;
+    if (!afterPlayer){
+      /* Sayap Angin saat lompat ganda */
+      if (p.wing > 0 || (state.level >= 4 && !p.onGround && p.jumpsUsed >= 2)){
+        var flapW = reduced ? 0.25 : Math.sin(now*0.03) * 0.5;
+        ctx.fillStyle = "rgba(168,236,216,.60)";
+        [-1, 1].forEach(function(side){
+          ctx.save();
+          ctx.translate(cx + side*10, cy - 8);
+          ctx.rotate(side * (0.65 + flapW*0.45));
+          ellipse(side*24, 0, 27, 10);
+          ctx.fillStyle = "rgba(200,245,255,.45)";
+          ellipse(side*19, 9, 19, 7);
+          ctx.restore();
+        });
+      }
+      return;
+    }
+    /* Perisai Cahaya: gelembung bercahaya mengelilingi karakter */
+    if (state.shieldCharges > 0){
+      var pulseS = reduced ? 0.6 : 0.55 + 0.25*Math.sin(now*0.005);
+      ctx.strokeStyle = "rgba(140,240,220," + (0.55 + pulseS*0.4) + ")";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, 42, 0, Math.PI*2); ctx.stroke();
+      ctx.fillStyle = "rgba(140,240,220,.10)";
+      ctx.beginPath(); ctx.arc(cx, cy, 42, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = "rgba(230,255,248,.9)";
+      ellipse(cx - 26, cy - 28, 4, 2.6);
+    }
+    /* Kilau tongkat saat menembak / merapal */
+    if (p.cast > 0){
+      var gx = cx + p.face*30, gy = p.y - 40;
+      var glowC = ctx.createRadialGradient(gx, gy, 1, gx, gy, 30);
+      glowC.addColorStop(0, "rgba(200,255,240,.95)");
+      glowC.addColorStop(1, "rgba(140,240,220,0)");
+      ctx.fillStyle = glowC; ellipse(gx, gy, 30, 30);
+    }
+    /* Proyektil sihir pemain: bintang cahaya berekor */
+    state.projectiles.forEach(function(pr){
+      var x = pr.x - camX;
+      var dir = pr.vx >= 0 ? 1 : -1;
+      var trail = ctx.createLinearGradient(x - dir*44, pr.y, x, pr.y);
+      trail.addColorStop(0, "rgba(140,240,220,0)");
+      trail.addColorStop(1, "rgba(140,240,220,.75)");
+      ctx.strokeStyle = trail; ctx.lineWidth = 6; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(x - dir*44, pr.y + 3); ctx.lineTo(x, pr.y); ctx.stroke();
+      var glowP = ctx.createRadialGradient(x, pr.y, 1, x, pr.y, 22);
+      glowP.addColorStop(0, "rgba(255,250,210,.98)");
+      glowP.addColorStop(0.4, "rgba(168,236,216,.85)");
+      glowP.addColorStop(1, "rgba(140,240,220,0)");
+      ctx.fillStyle = glowP; ellipse(x, pr.y, 22, 22);
+      ctx.fillStyle = "#fffbe8";
+      ctx.beginPath();
+      ctx.moveTo(x, pr.y - 11); ctx.lineTo(x + 3.4, pr.y - 3.4);
+      ctx.lineTo(x + 11, pr.y); ctx.lineTo(x + 3.4, pr.y + 3.4);
+      ctx.lineTo(x, pr.y + 11); ctx.lineTo(x - 3.4, pr.y + 3.4);
+      ctx.lineTo(x - 11, pr.y); ctx.lineTo(x - 3.4, pr.y - 3.4);
+      ctx.closePath(); ctx.fill();
+    });
+    /* Bola bayangan musuh */
+    state.enemyShots.forEach(function(orb){
+      var x = orb.x - camX;
+      var glowO = ctx.createRadialGradient(x, orb.y, 1, x, orb.y, 20);
+      glowO.addColorStop(0, "rgba(255,190,220,.95)");
+      glowO.addColorStop(0.45, "rgba(180,110,255,.85)");
+      glowO.addColorStop(1, "rgba(120,70,220,0)");
+      ctx.fillStyle = glowO; ellipse(x, orb.y, 20, 20);
+      ctx.fillStyle = "#3a1c63"; ellipse(x, orb.y, 7.5, 7.5);
+      ctx.fillStyle = "#e6d9ff"; ellipse(x - 2.5, orb.y - 2.5, 2.2, 2.2);
+    });
+    /* Cincin Ledakan Bintang */
+    if (state.burstFx > 0){
+      var prog = 1 - state.burstFx / 0.5;
+      ctx.strokeStyle = "rgba(255,210,77," + (0.9 * (1 - prog)) + ")";
+      ctx.lineWidth = 7 - prog*4;
+      ctx.beginPath(); ctx.arc(cx, cy, 30 + prog*255, 0, Math.PI*2); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,240,190," + (0.7 * (1 - prog)) + ")";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, 16 + prog*190, 0, Math.PI*2); ctx.stroke();
+      for (var si2 = 0; si2 < 10; si2++){
+        var ang = si2 * Math.PI/5 + prog*0.8;
+        ctx.fillStyle = "rgba(255,233,168," + (1 - prog) + ")";
+        ellipse(cx + Math.cos(ang)*(30 + prog*255),
+                cy + Math.sin(ang)*(30 + prog*255), 5, 5);
+      }
+    }
+  }
+
+  /* Gaya visual empat karakter. Hitbox & kemampuan sama persis;
+     yang berbeda hanya warna, siluet, rambut/topi/syal, dan alat. */
+  var CHAR_STYLES = {
+    mage: {skin:"#f6cda6", skinShade:"#f2c49b", hair:"#7a4b32",
+      cloakTop:"#f3ead8", cloakMid:"#b9d8c8", cloakBot:"#5f9b84",
+      back:"rgba(255,235,210,.92)", backShade:"rgba(24,105,76,.92)",
+      sleeve:"#efe4cf", sleeveBack:"#d8cdb8", pants:"#3d4a7a", shoes:"#8a4b2a",
+      scarf:"#ffcf5c", scarfShade:"#f2a93b", scarfSize:1, belt:"#7a4a26",
+      emblemKind:"crystal", emblem:"#8ff5ff", tool:"crystal", toolColor:"#9cecff",
+      hairStyle:"long", pointyEar:true, visualScale:1, hover:0},
+    ranger: {skin:"#eebd93", skinShade:"#e0aa7c", hair:"#2f2a26",
+      cloakTop:"#7fae6d", cloakMid:"#3f7d52", cloakBot:"#24543f",
+      back:"rgba(44,92,64,.95)", backShade:"rgba(29,69,48,.95)",
+      sleeve:"#5d8f5f", sleeveBack:"#4c7a50", pants:"#5a4632", shoes:"#3c2a1c",
+      scarf:"#c96f4a", scarfShade:"#a8552f", scarfSize:0.45, belt:"#4a3220",
+      emblemKind:"leaf", emblem:"#b7e39a", tool:"bow", toolColor:"#7a5636",
+      hairStyle:"hat", quiver:true, visualScale:1, hover:0},
+    wanderer: {skin:"#d99e73", skinShade:"#c98a5e", hair:"#241f2e",
+      cloakTop:"#8d7fc0", cloakMid:"#5b4f96", cloakBot:"#38306b",
+      back:"rgba(74,63,125,.95)", backShade:"rgba(52,44,94,.95)",
+      sleeve:"#6f61a8", sleeveBack:"#5d5092", pants:"#3a3550", shoes:"#2e2438",
+      scarf:"#e86a4e", scarfShade:"#c74e35", scarfSize:1.5, belt:"#2e2438",
+      emblemKind:"compass", emblem:"#ffd97a", tool:"lantern", toolColor:"#ffd97a",
+      hairStyle:"bun", backpack:true, visualScale:1, hover:0},
+    fairy: {skin:"#ffd9c2", skinShade:"#f4bfa4", hair:"#8a5fc0",
+      cloakTop:"#ffd6ec", cloakMid:"#c99ae8", cloakBot:"#8a5fc0",
+      back:"rgba(190,150,240,.45)", backShade:"rgba(160,110,220,.40)",
+      sleeve:"#f3d9ff", sleeveBack:"#e2c2f5", pants:"#a87fd0", shoes:"#7a4fa8",
+      scarf:"#ff9ecb", scarfShade:"#e87fb2", scarfSize:0, belt:"#e87fb2",
+      emblemKind:"star", emblem:"#ffd24d", tool:"wand", toolColor:"#ffd24d",
+      hairStyle:"fairyBun", wings:true, dress:true, pointyEar:true,
+      visualScale:0.86, hover:8}
+  };
+
+  function drawPlayer(camX, now){
+    var p = state.player;
+    var st = CHAR_STYLES[state.character] || CHAR_STYLES.mage;
+    var cx = p.x + p.w/2 - camX;
+    var feet = p.y;
+    function lerp(a, b, t){ return a + (b - a) * t; }
+    function starPath(sx, sy, r, rot){
+      ctx.beginPath();
+      for (var k = 0; k < 8; k++){
+        var ang = rot + k * Math.PI/4;
+        var rad = k % 2 === 0 ? r : r * 0.42;
+        var px = sx + Math.cos(ang) * rad, py = sy + Math.sin(ang) * rad;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    }
+    /* Bayangan tetap stabil di tanah, tidak ikut menyempit saat berbalik. */
+    var groundY = null;
+    for (var i = 0; i < PLATFORMS.length; i++){
+      var pl = PLATFORMS[i];
+      if (p.x + p.w > pl.x && p.x < pl.x + pl.w && pl.y >= feet - 2){
+        if (groundY === null || pl.y < groundY) groundY = pl.y;
+      }
+    }
+    if (groundY !== null){
+      var dist = Math.min(1, (groundY - feet) / 240);
+      ctx.fillStyle = "rgba(6,16,20," + ((0.38 - dist*0.24) * (st.wings ? 0.75 : 1)) + ")";
+      ellipse(cx, groundY + 5, (20 - dist*7) * (st.wings ? 0.8 : 1), 5.5 - dist*2);
+    }
+    if (p.invuln > 0 && Math.floor(now/90) % 2 === 0) ctx.globalAlpha = 0.45;
+
+    var speedRatio = Math.min(1, Math.abs(p.vx) / MOVE_SPEED);
+    var running = p.onGround && speedRatio > 0.06;
+    var bob = reduced ? 0 : (running ? Math.abs(Math.sin(p.runPhase)) * 3.2
+                                      : Math.sin(p.breath) * 1.4);
+    var hoverBob = st.hover + (st.wings && !reduced ? Math.sin(now*0.004) * 2.6 : 0);
+    var sq = p.squash;
+    var scaleY = 1 - sq, scaleX = 1 + sq * 0.75;
+    var lean = running ? p.face * 0.07 * speedRatio
+             : (!p.onGround ? Math.max(-0.12, Math.min(0.16, p.vy / 5200)) * p.face : 0);
+
+    /* --- Balik badan sungguhan, bukan kertas ---
+       Badan tidak pernah digepengkan (lebar minimum 84%). Pinggul
+       memutar lebih dulu, bahu menyusul, kepala terakhir; kaki
+       melangkah memutar mengelilingi kaki tumpu; rambut/syal/jubah/
+       ransel tertinggal di sisi lama lalu menyusul; alat berpindah
+       sisi lewat depan badan mengikuti bahu. */
+    var turn = reduced ? 1 : (p.turn == null ? 1 : p.turn);
+    var turning = turn < 1;
+    function phase(a, b){
+      if (!turning) return 1;
+      var u = Math.max(0, Math.min(1, (turn - a) / (b - a)));
+      return u * u * (3 - 2 * u);
+    }
+    var hipP = phase(0, 0.55), shoulderP = phase(0.16, 0.78), headP = phase(0.34, 1);
+    var hipDir      = turning ? lerp(p.turnFrom, p.turnTo, hipP) : p.face;
+    var shoulderDir = turning ? lerp(p.turnFrom, p.turnTo, shoulderP) : p.face;
+    var headDir     = turning ? lerp(p.turnFrom, p.turnTo, headP) : p.face;
+    var profile = turning ? Math.sin(Math.PI * turn) : 0;
+    var faceLag = reduced ? p.face : (p.faceVisual == null ? p.face : p.faceVisual);
+    var lagDir = turning
+      ? Math.max(-1.2, Math.min(1.2, faceLag + profile * 0.5 * p.turnFrom))
+      : p.face;
+    var widthK = turning ? 0.84 + 0.16 * Math.abs(shoulderDir) : 1;
+    var pivotCrouch = profile * 3;
+    var hipShift = profile * 5 * (turning ? p.turnTo : 0);
+    var shoulderShift = -profile * 3.5 * (turning ? p.turnTo : 0)
+                      + (shoulderDir - hipDir) * 4;
+    var headShift = (headDir - shoulderDir) * 5;
+    var toolSide = turning ? lerp(p.turnFrom, p.turnTo, shoulderP) : p.face;
+    var gripX = toolSide * 15 + shoulderShift * 0.5;
+    var gripY = -24 - (p.onGround ? 0 : 8) - profile * 7;
+    var scarfWave = reduced ? 0 : Math.sin(now*0.009 + p.runPhase*0.7) * (3 + speedRatio*4);
+
+    ctx.save();
+    ctx.translate(cx, feet - bob - hoverBob + pivotCrouch);
+    ctx.rotate(lean * (0.4 + 0.6 * widthK) + profile * 0.05 * (turning ? p.turnTo : 0));
+    ctx.scale(st.visualScale * scaleX, st.visualScale * scaleY);
+
+    /* ===== lapisan belakang: sayap/ransel/tabung panah/rambut/jubah/syal ===== */
+    if (st.wings){
+      var flutter = reduced ? 0.15 : Math.sin(now*0.028) * 0.38 + profile * 0.45;
+      [[0.55, 3], [1, -3]].forEach(function(wg){
+        ctx.save();
+        ctx.globalAlpha *= wg[0];
+        ctx.translate(-lagDir * 3 + wg[1], -38);
+        ctx.save(); ctx.rotate(-0.55 - flutter*0.45 - lagDir*0.12);
+        ctx.fillStyle = "rgba(255,183,226,.72)"; ellipse(-16, 0, 17, 8);
+        ctx.restore();
+        ctx.save(); ctx.rotate(0.5 + flutter*0.35 - lagDir*0.1);
+        ctx.fillStyle = "rgba(183,226,255,.60)"; ellipse(-13, 6, 13, 6);
+        ctx.restore();
+        ctx.restore();
+      });
+    }
+    if (st.backpack){
+      ctx.save();
+      ctx.translate(-lagDir * 13 + shoulderShift * 0.3, -33);
+      ctx.rotate(profile * 0.16 * (turning ? p.turnFrom : 0)
+                 + (running && !reduced ? Math.sin(p.runPhase) * 0.045 : 0));
+      ctx.fillStyle = "#8a5a3a"; rr(-9, -13, 18, 27, 6); ctx.fill();
+      ctx.fillStyle = "#6e452a"; rr(-9, -13, 18, 8, 4); ctx.fill();
+      ctx.fillStyle = "#c96f4a"; rr(-10, -21, 20, 9, 4.5); ctx.fill();
+      ctx.fillStyle = "#a86a42"; rr(-5, 2, 10, 9, 3); ctx.fill();
+      ctx.restore();
+    }
+    if (st.quiver){
+      ctx.save();
+      ctx.translate(-lagDir * 11 + shoulderShift * 0.3, -35);
+      ctx.rotate(lagDir * 0.38 + profile * 0.12 * (turning ? p.turnFrom : 0));
+      ctx.strokeStyle = "#c9a876"; ctx.lineWidth = 2.2; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-3, -12); ctx.lineTo(-5, -22);
+      ctx.moveTo(2, -12); ctx.lineTo(2, -24);
+      ctx.stroke();
+      ctx.fillStyle = "#e8a13c";
+      ctx.beginPath(); ctx.moveTo(-5, -22); ctx.lineTo(-9, -18); ctx.lineTo(-4, -17); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(2, -24); ctx.lineTo(-2, -20); ctx.lineTo(3, -19); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#6b4a2f"; rr(-5.5, -13, 11, 25, 4.5); ctx.fill();
+      ctx.fillStyle = "#54381f"; rr(-5.5, -13, 11, 5, 2.5); ctx.fill();
+      ctx.restore();
+    }
+    if (st.hairStyle === "long" || st.hairStyle === "fairyBun"){
+      ctx.fillStyle = st.hair;
+      ctx.beginPath();
+      ctx.moveTo(-lagDir*2, -68);
+      ctx.quadraticCurveTo(-lagDir*(15+profile*6), -58,
+                           -lagDir*(13+speedRatio*7), -30+scarfWave*.5);
+      ctx.quadraticCurveTo(-lagDir*7, -21, -lagDir*3, -34);
+      ctx.quadraticCurveTo(-lagDir*7, -52, -lagDir*2, -68);
+      ctx.closePath(); ctx.fill();
+    }
+    /* jubah/cape belakang menyapu tertinggal */
+    ctx.fillStyle = st.back;
+    ctx.beginPath();
+    ctx.moveTo(-lagDir*3, -43);
+    ctx.quadraticCurveTo(-lagDir*(18 + profile*8), -34 + scarfWave*0.35,
+                         -lagDir*(16 + profile*10), st.dress ? -16 : -9);
+    ctx.quadraticCurveTo(-lagDir*5, -5, lagDir*3, -13);
+    ctx.quadraticCurveTo(-lagDir*2, -30, -lagDir*3, -43);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = st.backShade;
+    ctx.beginPath();
+    ctx.moveTo(-lagDir*3, -43);
+    ctx.quadraticCurveTo(-lagDir*(17 + profile*8), -34 + scarfWave*0.35,
+                         -lagDir*(15 + profile*10), st.dress ? -18 : -12);
+    ctx.quadraticCurveTo(-lagDir*5, -7, lagDir*2, -14);
+    ctx.quadraticCurveTo(-lagDir*2, -30, -lagDir*3, -43);
+    ctx.closePath(); ctx.fill();
+    /* ekor syal tertinggal paling jauh, lalu menyusul dengan ayunan */
+    if (st.scarfSize > 0){
+      var sl = 27 * st.scarfSize;
+      ctx.fillStyle = st.scarf;
+      ctx.beginPath();
+      ctx.moveTo(-lagDir*4, -41);
+      ctx.quadraticCurveTo(-lagDir*(12 + sl*0.5), -40 + scarfWave,
+                           -lagDir*(10 + sl), -31 + scarfWave*1.5);
+      ctx.quadraticCurveTo(-lagDir*(10 + sl*0.55), -27 + scarfWave, -lagDir*5, -32);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = st.scarfShade;
+      ctx.beginPath();
+      ctx.moveTo(-lagDir*(8 + sl), -32 + scarfWave*1.5);
+      ctx.lineTo(-lagDir*(12 + sl), -24 + scarfWave*1.5);
+      ctx.lineTo(-lagDir*(4 + sl*0.8), -27 + scarfWave);
+      ctx.closePath(); ctx.fill();
+      if (st.scarfSize > 1.2){
+        ctx.fillStyle = st.scarfShade;
+        ctx.beginPath();
+        ctx.moveTo(-lagDir*4, -36);
+        ctx.quadraticCurveTo(-lagDir*(10 + sl*0.45), -33 + scarfWave*0.8,
+                             -lagDir*(6 + sl*0.85), -22 + scarfWave*1.2);
+        ctx.quadraticCurveTo(-lagDir*(8 + sl*0.4), -22 + scarfWave*0.6, -lagDir*5, -28);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+
+    /* ===== kaki: melangkah memutar saat berbalik ===== */
+    var hipY = st.dress ? -21 : -17;
+    var footA, footB;
+    if (turning){
+      /* kaki langkah mengayun mengelilingi badan, kaki tumpu berputar di tempat */
+      footA = {x: lerp(p.turnFrom*8, p.turnTo*10, hipP),
+               y: -2 - Math.sin(Math.PI * hipP) * 11};
+      var lateP = phase(0.25, 1);
+      footB = {x: lerp(-p.turnFrom*7, -p.turnTo*6, lateP),
+               y: -2 - Math.sin(Math.PI * lateP) * 5};
+    } else if (!p.onGround){
+      footA = {x: -5, y: -7};
+      footB = {x: p.face*10, y: -11};
+    } else if (running && !reduced){
+      var sw = Math.sin(p.runPhase) * 12;
+      footA = {x: -2 + sw, y: -2 - Math.max(0, Math.cos(p.runPhase)) * 5};
+      footB = {x: 3 - sw,  y: -2 - Math.max(0, -Math.cos(p.runPhase)) * 5};
+    } else {
+      footA = {x: -6, y: -2};
+      footB = {x: 7, y: -2};
+    }
+    if (st.dress){ footA.y -= 4; footB.y -= 4; }
+    var kneeDir = turning ? p.turnTo : p.face;
+    [[-3 + hipShift*0.35, footA], [4 + hipShift*0.35, footB]].forEach(function(leg){
+      var hx = leg[0], ft = leg[1];
+      var kx = (hx + ft.x)/2 + kneeDir * 3.5, ky = (hipY + ft.y)/2 + 1;
+      ctx.strokeStyle = st.pants; ctx.lineWidth = st.dress ? 6 : 8; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(hx, hipY); ctx.lineTo(kx, ky); ctx.lineTo(ft.x, ft.y); ctx.stroke();
+      ctx.fillStyle = st.shoes;
+      ellipse(ft.x + kneeDir*2.5, ft.y + 0.5, 7, st.quiver ? 5 : 4);
+      if (st.quiver) ellipse(ft.x + kneeDir*1, ft.y - 3.5, 5.5, 4.5); /* sepatu bot */
+    });
+
+    /* ===== lengan belakang ===== */
+    var shBackX = shoulderShift - shoulderDir * 6;
+    var handBack = turning
+      ? {x: lerp(-p.turnFrom*13, -p.turnTo*11, hipP), y: -23 - profile*4}
+      : {x: -7 + (running && !reduced ? Math.sin(p.runPhase)*9 : -p.face*2),
+         y: -22 - (p.onGround ? 0 : 6)};
+    ctx.strokeStyle = st.sleeveBack; ctx.lineWidth = 7.5; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(shBackX, -37);
+    ctx.quadraticCurveTo((shBackX + handBack.x)/2 - shoulderDir*2, -29, handBack.x, handBack.y);
+    ctx.stroke();
+    ctx.fillStyle = st.skinShade;
+    ellipse(handBack.x, handBack.y, 4.2, 4.2);
+
+    /* ===== badan: pinggul dan bahu bergeser berurutan (puntiran alami) ===== */
+    var topC = shoulderShift, botC = hipShift * 0.35;
+    var wTop = 10 * widthK, wBot = (st.dress ? 16 : 11.5) * widthK;
+    var cloak = ctx.createLinearGradient(0, -46, 0, -12);
+    cloak.addColorStop(0, st.cloakTop);
+    cloak.addColorStop(0.55, st.cloakMid);
+    cloak.addColorStop(1, st.cloakBot);
+    ctx.fillStyle = cloak;
+    ctx.beginPath();
+    ctx.moveTo(botC - wBot, -13);
+    ctx.quadraticCurveTo(botC - wBot - 2, -32, topC - wTop, -43);
+    ctx.quadraticCurveTo(topC, -49, topC + wTop, -43);
+    ctx.quadraticCurveTo(botC + wBot + 2, -32, botC + wBot, -13);
+    if (st.dress){
+      ctx.quadraticCurveTo(botC + wBot*0.55, -7, botC + wBot*0.28, -13);
+      ctx.quadraticCurveTo(botC, -7, botC - wBot*0.28, -13);
+      ctx.quadraticCurveTo(botC - wBot*0.55, -7, botC - wBot, -13);
+    } else {
+      ctx.quadraticCurveTo(botC, -8, botC - wBot, -13);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = st.belt;
+    rr(botC - 11*widthK, -24, 22*widthK, 5.5, 2.5); ctx.fill();
+    /* lambang dada tiap karakter */
+    var emX = topC + shoulderDir * 2, emY = -34;
+    ctx.fillStyle = st.emblem;
+    if (st.emblemKind === "crystal"){
+      ctx.beginPath();
+      ctx.moveTo(emX, emY - 7); ctx.lineTo(emX + 5, emY);
+      ctx.lineTo(emX, emY + 7); ctx.lineTo(emX - 5, emY);
+      ctx.closePath(); ctx.fill();
+    } else if (st.emblemKind === "leaf"){
+      ctx.save(); ctx.translate(emX, emY); ctx.rotate(-0.6);
+      ellipse(0, 0, 7, 3.6);
+      ctx.strokeStyle = "rgba(36,84,63,.8)"; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.stroke();
+      ctx.restore();
+    } else if (st.emblemKind === "compass"){
+      ellipse(emX, emY, 5.5, 5.5);
+      ctx.strokeStyle = "#8a5a1c"; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(emX, emY - 4); ctx.lineTo(emX, emY + 4);
+      ctx.moveTo(emX - 4, emY); ctx.lineTo(emX + 4, emY);
+      ctx.stroke();
+    } else {
+      starPath(emX, emY, 7, -Math.PI/2); ctx.fill();
+    }
+    /* lilitan syal / kerah di leher */
+    if (st.scarfSize > 0){
+      ctx.fillStyle = st.scarf;
+      ellipse(topC, -44, (8 + 3*st.scarfSize) * widthK, 4.5 + 2*st.scarfSize);
+      if (st.scarfSize > 1.2){
+        ctx.fillStyle = st.scarfShade;
+        ellipse(topC, -40.5, 10.5 * widthK, 4);
+      }
+      if (st.quiver){
+        ctx.fillStyle = st.scarf;
+        ctx.beginPath();
+        ctx.moveTo(topC - 6*widthK, -42); ctx.lineTo(topC + 6*widthK, -42);
+        ctx.lineTo(topC + shoulderDir*2, -33);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+
+    /* ===== kepala: menyusul paling akhir, wajah profil di tengah putaran ===== */
+    var headX = headShift + headDir * 2, headY = -56;
+    var headRx = 13.5 * (0.9 + 0.1 * Math.abs(headDir));
+    if (st.pointyEar){
+      ctx.fillStyle = st.skinShade;
+      ctx.beginPath();
+      ctx.moveTo(headX - headDir*(headRx - 2), headY - 2);
+      ctx.lineTo(headX - lagDir*(headRx + 6), headY - 7);
+      ctx.lineTo(headX - headDir*(headRx - 2), headY + 6);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = st.skin;
+    ellipse(headX, headY, headRx, 14);
+    var tuft = reduced ? 0 : Math.sin(now*0.006 + p.runPhase) * 1.8;
+    if (st.hairStyle === "hat"){
+      ctx.fillStyle = st.hair;
+      ellipse(headX - headRx + 2, headY + 2, 3.5, 6);
+      ellipse(headX + headRx - 2, headY + 2, 3.5, 6);
+      /* topi penjaga hutan: pinggiran lebar + mahkota runcing + bulu */
+      ctx.fillStyle = "#2c5c40";
+      ellipse(headX, headY - 9, 19 * (0.82 + 0.18*Math.abs(headDir)), 4.6);
+      ctx.fillStyle = "#3f7d52";
+      ctx.beginPath();
+      ctx.moveTo(headX - 11*widthK, headY - 10);
+      ctx.quadraticCurveTo(headX - 8*widthK, headY - 24, headX - lagDir*2, headY - 27);
+      ctx.quadraticCurveTo(headX + 9*widthK, headY - 22, headX + 11*widthK, headY - 10);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#c96f4a";
+      rr(headX - 11*widthK, headY - 13.5, 22*widthK, 4, 2); ctx.fill();
+      ctx.fillStyle = "#e8a13c";
+      ctx.beginPath();
+      ctx.moveTo(headX - lagDir*8, headY - 20);
+      ctx.quadraticCurveTo(headX - lagDir*(17 + profile*4), headY - 30 + tuft,
+                           headX - lagDir*20, headY - 24 + tuft);
+      ctx.quadraticCurveTo(headX - lagDir*12, headY - 20, headX - lagDir*8, headY - 17);
+      ctx.closePath(); ctx.fill();
+    } else {
+      ctx.fillStyle = st.hair;
+      ctx.beginPath();
+      ctx.ellipse(headX - headDir, headY - 7, headRx + 0.5, 10.5,
+                  -0.12 * headDir, Math.PI*0.95, Math.PI*2.08);
+      ctx.quadraticCurveTo(headX + headRx, headY, headX + headRx - 2, headY + 4);
+      ctx.quadraticCurveTo(headX + headDir*6, headY - 3, headX - headDir*2, headY - 2);
+      ctx.quadraticCurveTo(headX - headRx + 2, headY - 2, headX - headRx + 1, headY + 5);
+      ctx.quadraticCurveTo(headX - headRx - 1, headY - 1, headX - headRx, headY - 7);
+      ctx.closePath(); ctx.fill();
+      if (st.hairStyle === "long"){
+        ctx.beginPath();
+        ctx.moveTo(headX + headDir*4, headY - 15);
+        ctx.quadraticCurveTo(headX + headDir*9 - lagDir*2 + tuft, headY - 23,
+                             headX + headDir*15 + tuft, headY - 20);
+        ctx.quadraticCurveTo(headX + headDir*10, headY - 16, headX + headDir*8, headY - 13);
+        ctx.closePath(); ctx.fill();
+      } else if (st.hairStyle === "bun"){
+        ellipse(headX - lagDir*11, headY - 11, 5.5, 5.5);
+        ctx.save();
+        ctx.translate(headX, headY - 8);
+        ctx.rotate(-headDir * 0.08);
+        ctx.fillStyle = st.scarf;
+        rr(-headRx, -2.5, headRx*2, 5, 2.5); ctx.fill();
+        ctx.restore();
+      } else if (st.hairStyle === "fairyBun"){
+        ellipse(headX - lagDir*2, headY - 16, 6, 6);
+        ellipse(headX - headRx + 1, headY + 4, 3.6, 5);
+        ellipse(headX + headRx - 1, headY + 4, 3.6, 5);
+        ctx.fillStyle = "#ffd24d";
+        ctx.beginPath();
+        ctx.moveTo(headX + headDir*3, headY - 24);
+        ctx.lineTo(headX + headDir*3 + 3.4, headY - 18);
+        ctx.lineTo(headX + headDir*3, headY - 12);
+        ctx.lineTo(headX + headDir*3 - 3.4, headY - 18);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    /* wajah */
+    var blinking = p.blink > 0;
+    var noseDir = Math.abs(headDir) > 0.15 ? (headDir > 0 ? 1 : -1)
+                : (turning ? p.turnTo : p.face);
+    if (profile > 0.25){
+      ctx.fillStyle = st.skinShade;
+      ctx.beginPath();
+      ctx.moveTo(headX + noseDir*(headRx - 1), headY + 2);
+      ctx.lineTo(headX + noseDir*(headRx + 3.5), headY + 4.5);
+      ctx.lineTo(headX + noseDir*(headRx - 1), headY + 6.5);
+      ctx.closePath(); ctx.fill();
+    }
+    var eyeNearX = headX + headDir * 6.5;
+    var eyeFarX = headX + headDir * 11;
+    var showFar = Math.abs(headDir) > 0.35;
+    if (blinking){
+      ctx.strokeStyle = "#2b2118"; ctx.lineWidth = 2.2; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(eyeNearX - 2.5, headY + 1); ctx.lineTo(eyeNearX + 2.5, headY + 1); ctx.stroke();
+      if (showFar){
+        ctx.beginPath(); ctx.moveTo(eyeFarX - 2.2, headY + 1); ctx.lineTo(eyeFarX + 2.2, headY + 1); ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = "#2b2118";
+      ellipse(eyeNearX, headY + 0.5, 2.1, 2.9);
+      if (showFar) ellipse(eyeFarX, headY + 0.5, 1.9, 2.7);
+      ctx.fillStyle = "#fff";
+      ellipse(eyeNearX + 0.7, headY - 0.6, 0.8, 0.8);
+      if (showFar) ellipse(eyeFarX + 0.6, headY - 0.6, 0.7, 0.7);
+    }
+    ctx.fillStyle = "rgba(255,140,150," + (0.5 - profile*0.2) + ")";
+    ellipse(headX + headDir*2, headY + 6.5, 3.6, 2.4);
+    if (showFar) ellipse(headX + headDir*11.5, headY + 6.5, 3.2, 2.2);
+    ctx.strokeStyle = "#8a5638"; ctx.lineWidth = 2; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(headX + headDir*7, headY + 5.5, 3.6 - profile*1.1,
+            0.15*Math.PI, 0.8*Math.PI);
+    ctx.stroke();
+
+    /* ===== lengan depan + alat berpindah sisi lewat depan badan ===== */
+    var shFrontX = shoulderShift + shoulderDir * 6;
+    ctx.strokeStyle = st.sleeve; ctx.lineWidth = 7.5; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(shFrontX, -37);
+    ctx.quadraticCurveTo((shFrontX + gripX)/2 + toolSide*3, -29 - profile*3, gripX, gripY);
+    ctx.stroke();
+
+    if (st.tool === "crystal"){
+      var topX = gripX + toolSide*6;
+      var topY = gripY - 34 + (reduced ? 0 : Math.sin(now*0.004) * 1.5);
+      ctx.strokeStyle = "#7a5636"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(gripX - toolSide*4, gripY + 18);
+      ctx.lineTo(topX, topY + 8);
+      ctx.stroke();
+      var sGlow = ctx.createRadialGradient(topX, topY, 1, topX, topY, 24);
+      sGlow.addColorStop(0, "rgba(160,245,255,.75)");
+      sGlow.addColorStop(1, "rgba(160,245,255,0)");
+      ctx.fillStyle = sGlow; ellipse(topX, topY, 24, 24);
+      ctx.fillStyle = st.toolColor;
+      ctx.beginPath();
+      ctx.moveTo(topX, topY - 11); ctx.lineTo(topX + 7, topY);
+      ctx.lineTo(topX, topY + 12); ctx.lineTo(topX - 7, topY);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.9)";
+      ellipse(topX - 2, topY - 4, 2.2, 3.2);
+    } else if (st.tool === "bow"){
+      var bowCx = gripX + toolSide*5, bowCy = gripY - 4;
+      var a0 = toolSide >= 0 ? -1.22 : Math.PI - 1.22;
+      var a1 = toolSide >= 0 ? 1.22 : Math.PI + 1.22;
+      var endAx = bowCx + Math.cos(a0)*13, endAy = bowCy + Math.sin(a0)*31;
+      var endBx = bowCx + Math.cos(a1)*13, endBy = bowCy + Math.sin(a1)*31;
+      ctx.strokeStyle = "#e8e2d0"; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(endAx, endAy); ctx.lineTo(endBx, endBy); ctx.stroke();
+      ctx.strokeStyle = st.toolColor; ctx.lineWidth = 4; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.ellipse(bowCx, bowCy, 13, 31, 0, a0, a1); ctx.stroke();
+      /* anak panah siap, menunjuk arah hadap */
+      var arrowY = gripY - 4;
+      ctx.strokeStyle = "#c9a876"; ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(gripX - toolSide*9, arrowY);
+      ctx.lineTo(bowCx + toolSide*17, arrowY);
+      ctx.stroke();
+      ctx.fillStyle = "#d8dee8";
+      ctx.beginPath();
+      ctx.moveTo(bowCx + toolSide*22, arrowY);
+      ctx.lineTo(bowCx + toolSide*14, arrowY - 3.4);
+      ctx.lineTo(bowCx + toolSide*14, arrowY + 3.4);
+      ctx.closePath(); ctx.fill();
+    } else if (st.tool === "lantern"){
+      var hookX = gripX + toolSide*9, hookY = gripY - 28;
+      ctx.strokeStyle = "#5a4632"; ctx.lineWidth = 3.6; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(gripX - toolSide*4, gripY + 18);
+      ctx.lineTo(hookX, hookY);
+      ctx.stroke();
+      /* lentera berayun tertinggal saat berbalik/berlari */
+      var swing = (reduced ? 0 : Math.sin(now*0.0032) * 0.14)
+                + profile * 0.55 * (turning ? p.turnFrom : 0)
+                + (running && !reduced ? Math.sin(p.runPhase) * 0.10 : 0);
+      var lanX = hookX + Math.sin(swing) * 17;
+      var lanY = hookY + Math.cos(swing) * 17 + 7;
+      ctx.strokeStyle = "#3a2c1c"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(hookX, hookY); ctx.lineTo(lanX, lanY - 9); ctx.stroke();
+      var lGlow = ctx.createRadialGradient(lanX, lanY, 1, lanX, lanY, 30);
+      lGlow.addColorStop(0, "rgba(255,205,110,.70)");
+      lGlow.addColorStop(1, "rgba(255,205,110,0)");
+      ctx.fillStyle = lGlow; ellipse(lanX, lanY, 30, 30);
+      ctx.fillStyle = "#3a2c1c"; rr(lanX - 6.5, lanY - 9, 13, 18, 4); ctx.fill();
+      ctx.fillStyle = "#ffd97a"; rr(lanX - 4, lanY - 6, 8, 12, 3); ctx.fill();
+      ctx.fillStyle = "#fff3c4"; ellipse(lanX, lanY, 2.4, 3.6);
+    } else if (st.tool === "wand"){
+      var tipX = gripX + toolSide*15, tipY = gripY - 25;
+      ctx.strokeStyle = "#8a5fc0"; ctx.lineWidth = 3.2; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(gripX, gripY); ctx.lineTo(tipX, tipY); ctx.stroke();
+      var wGlow = ctx.createRadialGradient(tipX, tipY, 1, tipX, tipY, 24);
+      wGlow.addColorStop(0, "rgba(255,215,100,.80)");
+      wGlow.addColorStop(1, "rgba(255,215,100,0)");
+      ctx.fillStyle = wGlow; ellipse(tipX, tipY, 24, 24);
+      ctx.fillStyle = st.toolColor;
+      starPath(tipX, tipY, 9, -Math.PI/2 + (reduced ? 0 : Math.sin(now*0.004)*0.25));
+      ctx.fill();
+      ctx.fillStyle = "#fff7d6";
+      starPath(tipX, tipY, 4.5, -Math.PI/2);
+      ctx.fill();
+      if (!reduced){
+        ctx.fillStyle = "rgba(255,233,168,.9)";
+        for (var sp = 0; sp < 3; sp++){
+          var sa = now*0.003 + sp * 2.1;
+          ellipse(tipX + Math.cos(sa)*14, tipY + Math.sin(sa)*10, 1.7, 1.7);
+        }
+      }
+    }
+    /* tangan menggenggam alat, digambar paling depan */
+    ctx.fillStyle = st.skin;
+    ellipse(gripX, gripY, 4.4, 4.4);
+
+    ctx.restore();
+    ctx.globalAlpha = 1;
+
+    /* nama di atas kepala */
+    ctx.font = "800 14px system-ui,sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    var tw = ctx.measureText(state.name).width;
+    ctx.fillStyle = "rgba(10,16,40,.55)";
+    rr(cx - tw/2 - 8, feet - 96 - bob, tw + 16, 20, 10); ctx.fill();
+    ctx.fillStyle = "#eaf6ff";
+    ctx.fillText(state.name, cx, feet - 79 - bob);
+  }
+
+
+  /* ---------- tulisan sihir di langit ----------
+     Sesekali kunang-kunang berkumpul membentuk kata/URL blog Dian di
+     langit jauh, bersinar lembut, lalu larut lagi jadi partikel.
+     Digambar di lapisan latar (sebelum platform/karakter) dengan
+     kontras rendah, jauh di atas area main, dan jarang muncul agar
+     tidak mengganggu permainan. */
+  var magicPhrases = ["dianhendrianto.com", "CERITA-CERITA"];
+  var magic = {idx:0, phase:"wait", t:0, wait:reduced ? 14 : 7,
+               points:null, phrase:"", cx:VIEW_W*0.42, cy:122};
+  var magicCache = {};
+  function magicHash(n){ var x = Math.sin(n*127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+  function magicPoints(phrase){
+    if (magicCache[phrase]) return magicCache[phrase];
+    var pts = [];
+    try {
+      var oc = document.createElement("canvas");
+      oc.width = 840; oc.height = 112;
+      var octx = oc.getContext("2d");
+      var fontPx = 58;
+      octx.font = "700 " + fontPx + "px Georgia,'Times New Roman',serif";
+      var tw = octx.measureText(phrase).width;
+      if (tw > 760){ fontPx = Math.floor(fontPx * 760 / tw);
+        octx.font = "700 " + fontPx + "px Georgia,'Times New Roman',serif"; }
+      octx.textAlign = "center"; octx.textBaseline = "middle";
+      octx.fillStyle = "#fff";
+      octx.fillText(phrase, oc.width/2, oc.height/2);
+      var img = octx.getImageData(0, 0, oc.width, oc.height).data;
+      var step = reduced ? 4 : 3;
+      for (var y = 0; y < oc.height; y += step){
+        for (var x = 0; x < oc.width; x += step){
+          if (img[(y*oc.width + x)*4 + 3] > 120)
+            pts.push({x:x - oc.width/2, y:y - oc.height/2});
+        }
+      }
+      var cap = reduced ? 150 : 320;      /* partikel dibatasi agar ringan */
+      if (pts.length > cap){
+        var slim = [], stride = pts.length / cap;
+        for (var i = 0; i < cap; i++) slim.push(pts[Math.floor(i*stride)]);
+        pts = slim;
+      }
+    } catch (e) { pts = []; }
+    magicCache[phrase] = pts;
+    return pts;
+  }
+  function magicBegin(){
+    magic.phrase = magicPhrases[magic.idx % magicPhrases.length];
+    magic.points = magicPoints(magic.phrase);
+    /* posisi bergantian di langit kiri-tengah, jauh dari bulan & HUD */
+    magic.cx = VIEW_W * 0.5;
+    magic.cy = effectiveScreen === "portrait" ? 104 : ((magic.idx % 2 === 0) ? 118 : 146);
+    magic.phase = "form"; magic.t = 0;
+  }
+  function drawMagic(now, dt, portraitScreen){
+    if (state.status !== "playing") return;
+    magic.t += dt;
+    var FORM = reduced ? 1.6 : 1.9, HOLD = 4.4, DISSOLVE = reduced ? 1.6 : 2.1;
+    if (magic.phase === "wait"){
+      if (magic.t >= magic.wait) magicBegin();
+      return;
+    }
+    if (magic.phase === "form" && magic.t >= FORM){ magic.phase = "hold"; magic.t = 0; }
+    else if (magic.phase === "hold" && magic.t >= HOLD){ magic.phase = "dissolve"; magic.t = 0; }
+    else if (magic.phase === "dissolve" && magic.t >= DISSOLVE){
+      magic.phase = "wait"; magic.t = 0; magic.idx++;
+      magic.wait = reduced ? 24 + Math.random()*12 : 16 + Math.random()*10;
+      return;
+    }
+    var pts = magic.points || [];
+    var env = 1;  /* amplop terang keseluruhan */
+    if (magic.phase === "form") env = Math.min(1, magic.t / (FORM*0.75));
+    if (magic.phase === "dissolve") env = Math.max(0, 1 - magic.t / DISSOLVE);
+    /* Di portrait tinggi, tulisan sihir tinggal di langit ruang atas
+       (koordinat layar, selebar panggung) agar jelas terbaca dan tidak
+       menimpa scene. Di landscape tetap di langit scene seperti semula. */
+    var mcx, mcy, magicScale, fontPx, textAlpha;
+    if (portraitScreen){
+      mcx = canvas.width / 2;
+      mcy = Math.max(122*canvasDpr, Math.min(offY - 60*canvasDpr, offY * 0.56));
+      magicScale = Math.min(1.05*canvasDpr, (canvas.width * 0.94) / 780);
+      fontPx = Math.round(58 * magicScale);
+      textAlpha = 0.62;
+    } else {
+      mcx = magic.cx; mcy = magic.cy;
+      magicScale = Math.min(1, VIEW_W / 900);
+      fontPx = Math.round(52 * magicScale);
+      textAlpha = 0.30;
+    }
+    /* bayangan huruf redup di belakang partikel agar terbaca */
+    ctx.save();
+    ctx.font = "700 " + fontPx + "px Georgia,'Times New Roman',serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(255,214,140,.9)";
+    ctx.shadowBlur = (reduced ? 10 : 24) * (portraitScreen ? canvasDpr : 1);
+    ctx.fillStyle = "rgba(255,236,190," + (textAlpha*env).toFixed(3) + ")";
+    ctx.fillText(magic.phrase, mcx, mcy);
+    ctx.restore();
+    for (var i = 0; i < pts.length; i++){
+      var pt = pts[i];
+      var h1 = magicHash(i+1), h2 = magicHash(i+101), h3 = magicHash(i+201);
+      var tx = mcx + pt.x*magicScale, ty = mcy + pt.y*magicScale;
+      var x = tx, y = ty, a = env;
+      if (!reduced){
+        if (magic.phase === "form"){
+          var fp = Math.max(0, Math.min(1, (magic.t/FORM - h3*0.35) / 0.65));
+          var ease = 1 - Math.pow(1-fp, 3);
+          var ang = h1*Math.PI*2, dist = 80 + h2*130;
+          x = tx + Math.cos(ang)*dist*(1-ease);
+          y = ty + Math.sin(ang)*dist*0.62*(1-ease) - 26*(1-ease);
+          a = env * (0.25 + 0.75*ease);
+        } else if (magic.phase === "hold"){
+          x = tx + Math.sin(now*0.0016 + h1*9) * 1.6;
+          y = ty + Math.cos(now*0.0013 + h2*9) * 1.4;
+        } else if (magic.phase === "dissolve"){
+          var dp = magic.t / DISSOLVE, de = dp*dp;
+          x = tx + (h1-0.5)*150*de + Math.sin(now*0.002 + h3*9)*4*dp;
+          y = ty - (34 + h2*64)*de;
+          a = env * (1 - dp*0.35);
+        }
+      }
+      var tw = reduced ? 0.8 : 0.62 + 0.38*Math.sin(now*0.004 + h3*12);
+      ctx.globalAlpha = Math.max(0, Math.min(0.96, a*tw));
+      ctx.fillStyle = i % 5 === 0 ? "#a8ecd8" : "#ffe9b0";
+      var pr = (1.9 + h2*1.3) * (portraitScreen ? canvasDpr : 1);
+      ellipse(x, y, pr, pr);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawFireflies(camX, now, dt){
+    for (var i = 0; i < fireflies.length; i++){
+      var f = fireflies[i];
+      if (!reduced && state.status === "playing"){
+        f.ph += dt * f.sp;
+        f.x += Math.sin(f.ph*1.7) * 9 * dt;
+        f.y += Math.cos(f.ph*2.3) * 7 * dt;
+      }
+      var x = f.x - camX * 0.85;
+      x = ((x % (WORLD_W*0.85 + 300)) + WORLD_W*0.85 + 300) % (WORLD_W*0.85 + 300) - 150;
+      if (x < -20 || x > VIEW_W + 20) continue;
+      var tw = reduced ? 0.6 : 0.35 + 0.65*Math.abs(Math.sin(now*0.0018 + f.ph*3));
+      var glow = ctx.createRadialGradient(x, f.y, 0, x, f.y, 13);
+      glow.addColorStop(0, "rgba(255,240,170," + (0.42*tw) + ")");
+      glow.addColorStop(1, "rgba(255,240,170,0)");
+      ctx.fillStyle = glow; ellipse(x, f.y, 13, 13);
+      ctx.fillStyle = "rgba(255,248,205," + (0.72*tw) + ")";
+      ellipse(x, f.y, 2, 2);
+    }
+  }
+
+  function drawParticles(camX, dt){
+    for (var i = particles.length - 1; i >= 0; i--){
+      var pt = particles[i];
+      if (state.status === "playing"){
+        pt.life -= dt;
+        pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+        pt.vy += 520 * dt;
+      }
+      if (pt.life <= 0){ particles.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(0, pt.life / pt.max);
+      ctx.fillStyle = pt.color;
+      ellipse(pt.x - camX, pt.y, pt.r, pt.r);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+
+  /* ---------- suasana portrait satu layar penuh ----------
+     Scene gameplay tetap ukuran semula di tengah-bawah. Ruang atas
+     diisi langit senja, bintang, bulan, awan, pulau melayang, siluet
+     hutan/reruntuhan jauh, kabut, dan kunang-kunang; ruang bawah diisi
+     tanah, akar, rumput, jamur bercahaya, kristal redup, dan kabut di
+     belakang tombol. Semua redup, jumlah partikel dibatasi, dan gerak
+     berhenti pada prefers-reduced-motion. */
+  function drawPortraitBackdrop(now){
+    var W = canvas.width, H = canvas.height, d = canvasDpr;
+    var top = offY, bottom = offY + VIEW_H * scale;
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#1b2a5c");
+    g.addColorStop(0.30, "#43578c");
+    g.addColorStop(0.48, "#8d7296");
+    g.addColorStop(0.62, "#5d6488");
+    g.addColorStop(0.80, "#1d4034");
+    g.addColorStop(1, "#081a14");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    /* bintang di langit atas */
+    for (var i = 0; i < 64; i++){
+      var sx = hash01(i + 700) * W;
+      var sy = hash01(i + 800) * Math.max(40*d, top - 16*d);
+      var tw = reduced ? 0.7 : 0.45 + 0.55*Math.abs(Math.sin(now*0.0016 + i*0.7));
+      ctx.globalAlpha = (0.25 + 0.55*tw) * (1 - sy / Math.max(1, top + 60*d));
+      ctx.fillStyle = "#eaf3ff";
+      var sr = (0.8 + (i % 3)*0.55) * d;
+      ellipse(sx, sy, sr, sr);
+    }
+    ctx.globalAlpha = 1;
+
+    /* bulan + halo di kanan atas, di bawah HUD */
+    if (top > 200*d){
+      var mx = W - 64*d, my = Math.max(118*d, top * 0.30);
+      var halo = ctx.createRadialGradient(mx, my, 8*d, mx, my, 96*d);
+      halo.addColorStop(0, "rgba(255,244,200,.40)");
+      halo.addColorStop(1, "rgba(255,244,200,0)");
+      ctx.fillStyle = halo; ellipse(mx, my, 96*d, 96*d);
+      ctx.fillStyle = "#fdf3cf"; ellipse(mx, my, 29*d, 29*d);
+      ctx.fillStyle = "rgba(232,214,160,.65)";
+      ellipse(mx - 10*d, my - 5*d, 6*d, 6*d);
+      ellipse(mx + 8*d, my + 11*d, 4.5*d, 4.5*d);
+      ellipse(mx + 13*d, my - 12*d, 3.5*d, 3.5*d);
+    }
+
+    /* awan senja melayang pelan di ruang atas */
+    if (top > 150*d){
+      for (var ci = 0; ci < 6; ci++){
+        var span = W + 300*d;
+        var drift = reduced ? 0 : now * 0.008 * (0.5 + ci*0.13);
+        var cxp = ((ci*211*d + hash01(ci+3)*120*d + drift) % span + span) % span - 150*d;
+        var cyp = (70 + hash01(ci+20) * Math.max(30, top/d - 150)) * d;
+        var cs = (0.7 + hash01(ci+40)*0.8) * d;
+        ctx.fillStyle = ci % 2 ? "rgba(205,215,255,.15)" : "rgba(255,205,190,.17)";
+        ellipse(cxp, cyp, 66*cs, 16*cs);
+        ellipse(cxp - 38*cs, cyp + 7*cs, 42*cs, 13*cs);
+        ellipse(cxp + 40*cs, cyp + 8*cs, 46*cs, 14*cs);
+        ellipse(cxp + 4*cs, cyp - 12*cs, 40*cs, 16*cs);
+      }
+    }
+
+    /* pulau melayang kecil kiri/kanan dengan air terjun cahaya redup */
+    if (top > 260*d){
+      [[0.15,0.40,1],[0.85,0.62,0.8],[0.18,0.74,0.62]].forEach(function(isl, idx){
+        var ix = W * isl[0], iy = top * isl[1], is = isl[2] * d;
+        var bobI = reduced ? 0 : Math.sin(now*0.0007 + idx*2.1) * 4*d;
+        ctx.fillStyle = "rgba(54,76,112,.55)";
+        ctx.beginPath();
+        ctx.moveTo(ix - 52*is, iy + bobI);
+        ctx.quadraticCurveTo(ix, iy - 14*is + bobI, ix + 54*is, iy + bobI);
+        ctx.quadraticCurveTo(ix + 24*is, iy + 26*is + bobI, ix, iy + 48*is + bobI);
+        ctx.quadraticCurveTo(ix - 26*is, iy + 24*is + bobI, ix - 52*is, iy + bobI);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "rgba(74,132,104,.60)";
+        ellipse(ix, iy - 2*is + bobI, 54*is, 11*is);
+        ctx.fillStyle = "rgba(46,92,78,.66)";
+        ellipse(ix - 20*is, iy - 16*is + bobI, 19*is, 15*is);
+        ellipse(ix + 18*is, iy - 13*is + bobI, 15*is, 12*is);
+        ctx.fillStyle = "rgba(150,225,255,.18)";
+        rr(ix - 4*is, iy + 12*is + bobI, 8*is, 62*is, 4*is); ctx.fill();
+      });
+    }
+
+    /* siluet gunung + hutan pinus + reruntuhan jauh di atas scene */
+    ctx.fillStyle = "rgba(38,52,96,.72)";
+    ctx.beginPath(); ctx.moveTo(-10, top + 2);
+    for (var hx = -10; hx <= W + 10; hx += 36*d){
+      var peak = (34 + Math.abs(Math.sin(hx*0.004/d + 2)) * 62) * d;
+      ctx.lineTo(hx, top - peak);
+    }
+    ctx.lineTo(W + 10, top + 2); ctx.closePath(); ctx.fill();
+    /* gerbang reruntuhan kiri, menara jauh kanan */
+    ctx.fillStyle = "rgba(30,44,82,.85)";
+    var gx = W * 0.13, gy = top;
+    rr(gx - 34*d, gy - 74*d, 13*d, 74*d, 4*d); ctx.fill();
+    rr(gx + 21*d, gy - 64*d, 13*d, 64*d, 4*d); ctx.fill();
+    rr(gx - 42*d, gy - 88*d, 84*d, 15*d, 6*d); ctx.fill();
+    var tx2 = W * 0.88;
+    ctx.fillRect(tx2 - 15*d, gy - 96*d, 30*d, 96*d);
+    ctx.beginPath();
+    ctx.moveTo(tx2 - 20*d, gy - 96*d); ctx.lineTo(tx2, gy - 126*d);
+    ctx.lineTo(tx2 + 20*d, gy - 96*d); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(255,214,120,.75)";
+    rr(tx2 - 4*d, gy - 78*d, 8*d, 11*d, 3*d); ctx.fill();
+    rr(tx2 - 4*d, gy - 48*d, 8*d, 11*d, 3*d); ctx.fill();
+    /* deretan pinus siluet di garis horizon */
+    ctx.fillStyle = "rgba(16,40,50,.92)";
+    for (var px = -6*d; px < W + 12*d; px += 30*d){
+      var ph = (30 + hash01(px/d + 900) * 42) * d;
+      var pw = ph * 0.34;
+      ctx.beginPath();
+      ctx.moveTo(px - pw, top + 2);
+      ctx.lineTo(px, top - ph);
+      ctx.lineTo(px + pw, top + 2);
+      ctx.closePath(); ctx.fill();
+      ctx.fillRect(px - 2*d, top - 8*d, 4*d, 10*d);
+    }
+
+    /* kunang-kunang emas di ruang atas dan bawah */
+    var flyN = reduced ? 10 : 20;
+    for (var fi = 0; fi < flyN; fi++){
+      var below = fi % 3 === 0;
+      var fx = hash01(fi + 1000) * W + (reduced ? 0 : Math.sin(now*0.0006 + fi*1.7) * 14*d);
+      var fy = below
+        ? bottom + 12*d + hash01(fi + 1100) * Math.max(20*d, H - bottom - 24*d)
+        : 56*d + hash01(fi + 1100) * Math.max(30*d, top - 90*d);
+      var ftw = reduced ? 0.6 : 0.35 + 0.65*Math.abs(Math.sin(now*0.0018 + fi*2.3));
+      var fglow = ctx.createRadialGradient(fx, fy, 0, fx, fy, 13*d);
+      fglow.addColorStop(0, "rgba(255,220,130," + (0.45*ftw) + ")");
+      fglow.addColorStop(1, "rgba(255,220,130,0)");
+      ctx.fillStyle = fglow; ellipse(fx, fy, 13*d, 13*d);
+      ctx.fillStyle = "rgba(255,244,200," + (0.8*ftw) + ")";
+      ellipse(fx, fy, 1.9*d, 1.9*d);
+    }
+
+    /* tanah ruang bawah: kelanjutan hutan di belakang tombol */
+    var eg = ctx.createLinearGradient(0, bottom, 0, H);
+    eg.addColorStop(0, "#1c4634"); eg.addColorStop(0.4, "#123324");
+    eg.addColorStop(1, "#07160f");
+    ctx.fillStyle = eg; ctx.fillRect(0, bottom, W, H - bottom);
+    /* akar menjalar turun */
+    ctx.strokeStyle = "rgba(52,38,26,.85)"; ctx.lineCap = "round";
+    for (var ri = 0; ri < 7; ri++){
+      var rx = (0.06 + ri*0.15) * W;
+      ctx.lineWidth = (5 - (ri % 3)) * d;
+      ctx.beginPath();
+      ctx.moveTo(rx, bottom - 2*d);
+      ctx.quadraticCurveTo(rx + (ri % 2 ? 26 : -26)*d, bottom + (H-bottom)*0.45,
+                           rx + (ri % 2 ? 44 : -44)*d, H + 4*d);
+      ctx.stroke();
+    }
+    /* rumput siluet di tepi bawah scene */
+    ctx.strokeStyle = "rgba(24,74,52,.95)"; ctx.lineWidth = 2.2*d;
+    for (var bx = 4*d; bx < W; bx += 17*d){
+      var bh = (10 + hash01(bx/d + 1200) * 16) * d;
+      var swayB = reduced ? 0 : Math.sin(now*0.001 + bx*0.02) * 2*d;
+      ctx.beginPath();
+      ctx.moveTo(bx, bottom + 3*d);
+      ctx.quadraticCurveTo(bx + swayB, bottom - bh*0.6, bx + swayB*1.6, bottom - bh);
+      ctx.stroke();
+    }
+    /* jamur bercahaya redup + gugus kristal di ruang bawah */
+    var caps = ["rgba(220,130,165,.75)", "rgba(125,190,220,.70)", "rgba(255,205,110,.75)"];
+    for (var mi = 0; mi < 9; mi++){
+      var mxx = (0.05 + mi*0.115) * W + hash01(mi+1300)*18*d;
+      var myy = H - (8 + hash01(mi+1400)*16) * d;
+      var ms = (0.75 + hash01(mi+1500)*0.7) * d;
+      var mpulse = reduced ? 0.5 : 0.5 + 0.5*Math.sin(now*0.002 + mi*1.4);
+      var mglow = ctx.createRadialGradient(mxx, myy - 12*ms, 2, mxx, myy - 12*ms, 30*ms);
+      mglow.addColorStop(0, "rgba(255,230,170," + (0.12 + mpulse*0.10) + ")");
+      mglow.addColorStop(1, "rgba(255,230,170,0)");
+      ctx.fillStyle = mglow; ellipse(mxx, myy - 12*ms, 30*ms, 22*ms);
+      ctx.fillStyle = "rgba(235,225,205,.80)";
+      rr(mxx - 3.5*ms, myy - 13*ms, 7*ms, 13*ms, 3*ms); ctx.fill();
+      ctx.fillStyle = caps[mi % 3];
+      ctx.beginPath();
+      ctx.ellipse(mxx, myy - 13*ms, 13*ms, 9*ms, 0, Math.PI, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.55)";
+      ellipse(mxx - 5*ms, myy - 18*ms, 2.2*ms, 1.7*ms);
+    }
+    [[0.045, "#ffd24d"], [0.955, "#8ff5ff"], [0.5, "#ffd24d"]].forEach(function(cl){
+      var cxx = W * cl[0], cyy = H - 6*d;
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = cl[1];
+      [[0,34,9],[-13,22,7],[13,25,7]].forEach(function(shard){
+        ctx.beginPath();
+        ctx.moveTo(cxx + shard[0]*d, cyy - shard[1]*d);
+        ctx.lineTo(cxx + (shard[0] + shard[2])*d, cyy);
+        ctx.lineTo(cxx + (shard[0] - shard[2])*d, cyy);
+        ctx.closePath(); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    });
+    /* kabut tipis melayang di ruang bawah */
+    for (var ni = 0; ni < 4; ni++){
+      var nspan = W + 320*d;
+      var ndrift = reduced ? 0 : now * 0.010 * (0.6 + ni*0.2);
+      var nxx = ((ni*293*d + ndrift) % nspan + nspan) % nspan - 160*d;
+      var nyy = bottom + (0.35 + ni*0.18) * (H - bottom);
+      ctx.fillStyle = "rgba(205,225,255,.075)";
+      ellipse(nxx, nyy, 170*d, 20*d);
+      ellipse(nxx + 80*d, nyy + 8*d, 130*d, 15*d);
+    }
+  }
+  /* Kabut penyeberang tepi scene agar scene menyatu dengan suasana,
+     bukan kotak tempelan. */
+  function drawPortraitBlend(now){
+    var W = canvas.width, d = canvasDpr;
+    var top = offY, bottom = offY + VIEW_H * scale;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (var i = 0; i < 5; i++){
+      var span = W + 360*d;
+      var drift = reduced ? 0 : now * 0.009 * (0.6 + i*0.18);
+      var x = ((i*271*d + drift) % span + span) % span - 180*d;
+      ctx.fillStyle = "rgba(205,225,255,.10)";
+      ellipse(x, top + 2*d, 180*d, 17*d);
+      ctx.fillStyle = "rgba(205,225,255,.12)";
+      ellipse(x + 90*d, bottom - 2*d, 190*d, 19*d);
+    }
+    var tg = ctx.createLinearGradient(0, top, 0, top + 30*d);
+    tg.addColorStop(0, "rgba(20,32,70,.20)"); tg.addColorStop(1, "rgba(20,32,70,0)");
+    ctx.fillStyle = tg; ctx.fillRect(0, top, W, 30*d);
+    var bg = ctx.createLinearGradient(0, bottom - 30*d, 0, bottom);
+    bg.addColorStop(0, "rgba(8,26,20,0)"); bg.addColorStop(1, "rgba(8,26,20,.22)");
+    ctx.fillStyle = bg; ctx.fillRect(0, bottom - 30*d, W, 30*d);
+  }
+
+  function draw(now, dt){
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (effectiveScreen === "portrait"){
+      drawPortraitBackdrop(now);
+    } else {
+      ctx.fillStyle = "#101a3d";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.setTransform(scale, 0, 0, scale, offX, offY);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, VIEW_W, VIEW_H); ctx.clip();
+    var camX = state.camX;
+    /* Latar berlapis: langit → awan → gunung → landmark/kastel → hutan →
+       kabut. Semua redup; wash indigo memisahkannya dari area main. */
+    drawSky(now, camX);
+    drawClouds(now, camX);
+    drawMountains(camX);
+    drawLandmarks(camX, now);
+    drawTown(camX);
+    drawCastle(camX);
+    drawMeadow(camX, now);
+    drawTreeLayer(camX, true, now);
+    drawMist(now, camX, false);
+    drawTreeLayer(camX, false, now);
+    ctx.fillStyle = zoneTint(camX);
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    var wash = ctx.createLinearGradient(0, 210, 0, VIEW_H);
+    wash.addColorStop(0, "rgba(18,24,58,0)");
+    wash.addColorStop(0.62, "rgba(18,24,58,.16)");
+    wash.addColorStop(1, "rgba(10,18,42,.30)");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 210, VIEW_W, VIEW_H - 210);
+    var portraitMagic = effectiveScreen === "portrait" && offY > 230*canvasDpr;
+    if (!portraitMagic) drawMagic(now, dt, false);  /* tulisan sihir di langit scene */
+    drawMist(now, camX, true);
+    drawFireflies(camX, now, dt);
+    /* Area main: kontras paling tinggi */
+    drawGround(camX);
+    drawShrooms(camX, now);
+    drawCrystals(camX, now);
+    drawFlag(camX, now);
+    for (var i = 0; i < state.enemies.length; i++) drawEnemy(state.enemies[i], camX, now);
+    drawMagicFx(camX, now, false);
+    drawPlayer(camX, now);
+    drawMagicFx(camX, now, true);
+    drawParticles(camX, dt);
+    /* vignette lembut */
+    var vg = ctx.createRadialGradient(VIEW_W/2, VIEW_H/2, VIEW_H*0.42, VIEW_W/2, VIEW_H/2, VIEW_H*0.95);
+    vg.addColorStop(0, "rgba(4,8,26,0)"); vg.addColorStop(1, "rgba(4,8,26,.34)");
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.restore();
+    if (effectiveScreen === "portrait"){
+      /* tulisan sihir di langit ruang atas + kabut penyatu tepi scene;
+         reset transform scene dulu agar koordinat layar tidak ikut
+         tergeser/ter-skala oleh panggung gameplay. */
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (portraitMagic) drawMagic(now, dt, true);
+      drawPortraitBlend(now);
+    }
+  }
+
+  /* ---------- loop utama: langkah tetap agar gerakan mulus & stabil ---------- */
+  var last = performance.now(), acc = 0, STEP = 1/120;
+  function frame(now){
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (state.status === "playing"){
+      acc += dt;
+      var guard = 0;
+      while (acc >= STEP && guard < 14){
+        var ev = stepGame(state, input, STEP);
+        input.jumpPressed = false;
+        input.magicPressed = false;
+        input.burstPressed = false;
+        if (ev.length) handleEvents(ev);
+        acc -= STEP; guard++;
+        if (state.status !== "playing"){ acc = 0; break; }
+      }
+      syncHud();
+    } else {
+      input.jumpPressed = false;
+      input.magicPressed = false;
+      input.burstPressed = false;
+    }
+    draw(now, dt);
+  }
+  renderLevelMap();
+  showMap();
+  requestAnimationFrame(frame);
+})();
+}
+</script>
+</body>
+</html>
